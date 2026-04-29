@@ -1,0 +1,178 @@
+import { useEffect, useRef } from 'react';
+import { SOUND_FILES } from '../config/gameUi.js';
+
+export function useGameAudio(prefersReducedMotion) {
+  const audioContextRef = useRef(null);
+  const soundBuffersRef = useRef({});
+  const soundAvailabilityRef = useRef({});
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const preloadSounds = async () => {
+      if (typeof window === 'undefined') return;
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = audioContextRef.current || new AudioCtx();
+      if (!audioContextRef.current) audioContextRef.current = ctx;
+
+      const decodeBuffer = (arrayBuffer) => new Promise((resolve, reject) => {
+        const copy = arrayBuffer.slice(0);
+        const maybePromise = ctx.decodeAudioData(copy, resolve, reject);
+        if (maybePromise && typeof maybePromise.then === 'function') maybePromise.then(resolve).catch(reject);
+      });
+
+      await Promise.all(
+        Object.entries(SOUND_FILES).map(async ([key, url]) => {
+          try {
+            const response = await window.fetch(url);
+            if (!response.ok) throw new Error(`missing sound: ${url}`);
+            const arrayBuffer = await response.arrayBuffer();
+            const buffer = await decodeBuffer(arrayBuffer);
+            if (cancelled) return;
+            soundBuffersRef.current[key] = buffer;
+            soundAvailabilityRef.current[key] = true;
+          } catch {
+            if (!cancelled) soundAvailabilityRef.current[key] = false;
+          }
+        }),
+      );
+    };
+
+    preloadSounds();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const ensureAudioContext = async () => {
+    if (typeof window === 'undefined' || prefersReducedMotion) return null;
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return null;
+    if (!audioContextRef.current) audioContextRef.current = new AudioCtx();
+    if (audioContextRef.current.state === 'suspended') {
+      try {
+        await audioContextRef.current.resume();
+      } catch {
+        return null;
+      }
+    }
+    return audioContextRef.current;
+  };
+
+  const synthTone = (configurations) => {
+    const ctx = audioContextRef.current;
+    if (!ctx || prefersReducedMotion) return;
+    const base = ctx.currentTime;
+
+    configurations.forEach((config, index) => {
+      const now = base + (config.delay || 0) + index * (config.gap || 0);
+      const oscillator = ctx.createOscillator();
+      const gain = ctx.createGain();
+      oscillator.type = config.type || 'triangle';
+      oscillator.frequency.setValueAtTime(config.from, now);
+      if (config.to) oscillator.frequency.exponentialRampToValueAtTime(config.to, now + config.duration);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(config.peak ?? 0.04, now + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + config.duration);
+      oscillator.connect(gain);
+      gain.connect(ctx.destination);
+      oscillator.start(now);
+      oscillator.stop(now + config.duration + 0.02);
+    });
+  };
+
+  const playBufferedSound = (key, { volume = 0.2, rate = 1 } = {}) => {
+    const ctx = audioContextRef.current;
+    const buffer = soundBuffersRef.current[key];
+    if (!ctx || !buffer || prefersReducedMotion || ctx.state !== 'running') return false;
+    try {
+      const source = ctx.createBufferSource();
+      const gain = ctx.createGain();
+      source.buffer = buffer;
+      source.playbackRate.value = rate;
+      gain.gain.value = volume;
+      source.connect(gain);
+      gain.connect(ctx.destination);
+      source.start(ctx.currentTime);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  const playStepTick = () => {
+    if (playBufferedSound('tileStep', { volume: 0.18 })) return;
+    synthTone([{ from: 860, to: 420, duration: 0.07, peak: 0.035 }]);
+  };
+
+  const playDiceRollSound = () => {
+    if (playBufferedSound('diceRoll', { volume: 0.24 })) return;
+    synthTone([
+      { from: 540, to: 240, duration: 0.11, peak: 0.035, type: 'square' },
+      { from: 760, to: 300, duration: 0.1, peak: 0.03, type: 'triangle', delay: 0.06 },
+      { from: 620, to: 210, duration: 0.1, peak: 0.028, type: 'triangle', delay: 0.13 },
+    ]);
+  };
+
+  const playDoubleSound = () => {
+    if (playBufferedSound('diceDouble', { volume: 0.23 })) return;
+    synthTone([
+      { from: 820, to: 1180, duration: 0.12, peak: 0.03, type: 'triangle' },
+      { from: 980, to: 1420, duration: 0.15, peak: 0.026, type: 'triangle', delay: 0.08 },
+    ]);
+  };
+
+  const playBuyPromptSound = () => {
+    if (playBufferedSound('buyPrompt', { volume: 0.22 })) return;
+    synthTone([
+      { from: 520, to: 760, duration: 0.13, peak: 0.032 },
+      { from: 760, to: 980, duration: 0.16, peak: 0.03, delay: 0.08 },
+    ]);
+  };
+
+  const playCardRevealSound = () => {
+    if (playBufferedSound('cardReveal', { volume: 0.22 })) return;
+    synthTone([
+      { from: 420, to: 620, duration: 0.1, peak: 0.024, type: 'triangle' },
+      { from: 630, to: 920, duration: 0.14, peak: 0.022, type: 'triangle', delay: 0.06 },
+    ]);
+  };
+
+  const playMoneySound = (amount) => {
+    const preferredKey = amount >= 0 ? 'moneyGain' : 'moneyLoss';
+    if (playBufferedSound(preferredKey, { volume: amount >= 0 ? 0.22 : 0.2 })) return;
+
+    if (amount >= 0) {
+      synthTone([
+        { from: 560, to: 720, duration: 0.12, peak: 0.03 },
+        { from: 780, to: 1040, duration: 0.16, peak: 0.028, delay: 0.08 },
+      ]);
+      return;
+    }
+
+    synthTone([
+      { from: 520, to: 320, duration: 0.16, peak: 0.03, type: 'sawtooth' },
+      { from: 320, to: 190, duration: 0.18, peak: 0.022, type: 'triangle', delay: 0.07 },
+    ]);
+  };
+
+  const playJailSound = () => {
+    if (playBufferedSound('jailHit', { volume: 0.24 })) return;
+    synthTone([
+      { from: 280, to: 180, duration: 0.11, peak: 0.04, type: 'square' },
+      { from: 160, to: 120, duration: 0.13, peak: 0.028, type: 'triangle', delay: 0.06 },
+    ]);
+  };
+
+  return {
+    ensureAudioContext,
+    playStepTick,
+    playDiceRollSound,
+    playDoubleSound,
+    playBuyPromptSound,
+    playCardRevealSound,
+    playMoneySound,
+    playJailSound,
+  };
+}
