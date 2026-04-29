@@ -1,0 +1,310 @@
+.tile-modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(5, 10, 20, 0);
+  backdrop-filter: blur(0px) saturate(110%);
+  z-index: 2000;
+  padding: 16px;
+  opacity: 0;
+  transition: background 0.42s ease, backdrop-filter 0.42s ease, opacity 0.3s ease;
+}
+
+.tile-modal-overlay.visible {
+  background: rgba(5, 10, 20, 0.52);
+  backdrop-filter: blur(0.2px) saturate(135%);
+  opacity: 1;
+}
+
+.tile-modal-anchor {
+  position: fixed;
+  z-index: 2001;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.tile-modal-card {
+  width: min(92vw, 430px);
+  height: min(84dvh, 760px);
+  position: relative;
+  overflow: hidden;
+  border-width: 4px;
+  border-style: solid;
+  border-radius: 34px;
+  box-shadow:
+    0 24px 60px rgba(0, 0, 0, 0.35),
+    0 8px 18px rgba(0, 0, 0, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  transform-style: preserve-3d;
+  perspective: 1200px;
+  opacity: 0;
+  will-change: transform, opacity;
+  transform: translate(var(--start-x, 0px), var(--start-y, 0px)) scale(0.01) rotateY(1080deg) rotateZ(-8deg);
+}
+
+.tile-modal-card.open {
+  opacity: 1;
+  transform: translate(0, 0) scale(1) rotateX(0deg) rotateZ(0deg);
+  transition: transform 0.68s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.28s ease;
+}
+
+.tile-modal-card.close {
+  opacity: 0;
+  transform: translate(var(--start-x, 0px), var(--start-y, 0px)) scale(0.01) rotateY(-1080deg) rotateZ(12deg);
+  transition: transform 1.02s cubic-bezier(0.14, 0.85, 0.12, 1), opacity 0.78s ease;
+}
+
+.tile-modal-card__grain {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    radial-gradient(rgba(255, 255, 255, 0.12) 1px, transparent 1px),
+    radial-gradient(rgba(0, 0, 0, 0.08) 1px, transparent 1px);
+  background-size: 18px 18px, 26px 26px;
+  background-position: 0 0, 9px 9px;
+  opacity: 0.3;
+  mix-blend-mode: soft-light;
+}
+
+.tile-modal-card__watermarks {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.18;
+}
+
+.tile-modal-card__watermark {
+  position: absolute;
+  font-size: clamp(3.5rem, 12vw, 7rem);
+  filter: drop-shadow(0 8px 20px rgba(0, 0, 0, 0.15));
+}
+
+.tile-modal-card__watermark--top {
+  top: 18px;
+  left: 16px;
+}
+
+.tile-modal-card__watermark--middle {
+  top: 34%;
+  right: 12px;
+}
+
+.tile-modal-card__watermark--bottom {
+  bottom: 18px;
+  left: 14px;
+}
+
+.tile-modal-close {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  right: auto;
+  width: 42px;
+  height: 42px;
+  border-radius: 999px;
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  background: rgba(255, 255, 255, 0.34);
+  display: grid;
+  place-items: center;
+  color: inherit;
+  cursor: pointer;
+  z-index: 4;
+  transition: transform 0.2s ease, background 0.2s ease;
+}
+
+.tile-modal-close:hover {
+  transform: scale(1.05);
+  background: rgba(255, 255, 255, 0.55);
+}
+
+.tile-modal-content {
+  position: relative;
+  z-index: 2;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: 18px 16px 16px;
+  gap: 14px;
+  overflow: auto;
+}
+
+.tile-modal-header {
+  position: relative;
+  border-bottom-width: 2px;
+  padding: 18px 10px 10px;
+  border-bottom-style: solid;
+  border-bottom-color: currentColor;
+}
+
+.tile-modal-header__chip {
+  position: absolute;
+  top: 2px;
+  left: 10px;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 6px 10px;
+  border-width: 1px;
+  border-style: solid;
+  border-radius: 999px;
+  letter-spacing: 0.02em;
+  background: rgba(255, 255, 255, 0.28);
+  backdrop-filter: blur(8px);
+}
+
+.tile-modal-header__title-wrap {
+  padding-right: 6px;
+}
+
+.tile-modal-title {
+  font-size: clamp(1.65rem, 4.6vw, 2.15rem);
+  line-height: 1.1;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  margin: 0;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.35);
+  white-space: pre-line;
+}
+
+.tile-modal-subtitle {
+  margin-top: 6px;
+  font-size: 0.95rem;
+  opacity: 0.8;
+  font-weight: 700;
+}
+
+.tile-modal-pricebox {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  border-radius: 22px;
+  background: rgba(255, 255, 255, 0.32);
+  backdrop-filter: blur(8px);
+}
+
+.tile-modal-pricebox__label {
+  font-size: 0.88rem;
+  font-weight: 700;
+  opacity: 0.82;
+}
+
+.tile-modal-pricebox__value {
+  font-size: 1.3rem;
+  font-weight: 900;
+}
+
+.tile-modal-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+}
+
+.tile-modal-section__title {
+  font-size: 0.95rem;
+  font-weight: 900;
+  opacity: 0.9;
+}
+
+.tile-modal-rentlist {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  overflow: auto;
+  padding-right: 4px;
+}
+
+.tile-modal-rentrow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-width: 1px;
+  border-style: solid;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.24);
+  backdrop-filter: blur(8px);
+}
+
+.tile-modal-rentrow__left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.tile-modal-rentrow__icon {
+  font-size: 1.08rem;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.tile-modal-rentrow__label {
+  font-weight: 800;
+  font-size: 0.95rem;
+  white-space: nowrap;
+}
+
+.tile-modal-rentrow__value {
+  font-weight: 900;
+  font-size: 1rem;
+  white-space: nowrap;
+}
+
+.tile-modal-note {
+  font-size: 0.82rem;
+  opacity: 0.8;
+  line-height: 1.7;
+  padding: 2px 2px 0;
+}
+
+.tile-modal-specialcard {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.24);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  min-height: 160px;
+}
+
+.tile-modal-specialcard__iconWrap {
+  font-size: 3.8rem;
+  line-height: 1;
+  opacity: 0.92;
+}
+
+.tile-modal-specialcard__text {
+  font-size: 0.98rem;
+  font-weight: 700;
+  line-height: 1.9;
+}
+
+@media (max-width: 640px) {
+  .tile-modal-card {
+    width: min(92vw, 380px);
+    height: min(82dvh, 700px);
+    border-radius: 30px;
+  }
+
+  .tile-modal-content {
+    padding: 14px 12px 12px;
+    gap: 12px;
+  }
+
+  .tile-modal-rentrow__label {
+    font-size: 0.9rem;
+  }
+
+  .tile-modal-close {
+    top: 12px;
+    left: 12px;
+  }
+}
