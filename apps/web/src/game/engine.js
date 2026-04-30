@@ -5,6 +5,8 @@ import { chanceCards, chestCards } from './cards.js';
 const MAX_LOG = 16;
 const AUCTION_OPENING_BID = 10;
 const AUCTION_DURATION_MS = 12000;
+const JAIL_BAIL_AMOUNT = 50;
+const JAIL_FREE_RELEASE_AFTER_FAILED_ROLLS = 3;
 
 const createPlayer = (token, playerId) => ({
   playerId,
@@ -164,6 +166,11 @@ const sendPlayerToJail = (state, playerId, reasonText) => {
   player.inJail = true;
   player.jailTurns = 0;
   appendLog(state, createLogEntry(reasonText, 'jail', { playerId }));
+};
+
+const releasePlayerFromJail = (player) => {
+  player.inJail = false;
+  player.jailTurns = 0;
 };
 
 const applyRepairs = (state, playerId, houseCost, hotelCost) => {
@@ -465,19 +472,19 @@ export const applyRoll = (state, diceValues) => {
   const movementPath = [];
 
   if (player.inJail) {
-    if (isDouble) {
-      player.inJail = false;
-      player.jailTurns = 0;
+    if (player.jailTurns >= JAIL_FREE_RELEASE_AFTER_FAILED_ROLLS) {
+      releasePlayerFromJail(player);
+      appendLog(nextState, createLogEntry(`بازیکن ${player.playerId} بعد از سه تلاش ناموفق، رایگان از زندان آزاد شد.`, 'success', { playerId: player.playerId, reason: 'آزادی رایگان' }));
+    } else if (isDouble) {
+      releasePlayerFromJail(player);
       appendLog(nextState, createLogEntry(`بازیکن ${player.playerId} با جفت آوردن از زندان آزاد شد.`, 'success', { playerId: player.playerId, reason: 'جفت تاس' }));
-    } else if (player.jailTurns >= 1) {
-      player.inJail = false;
-      player.jailTurns = 0;
-      player.money -= 50;
-      nextState.freeParkingPot += 50;
-      appendLog(nextState, createLogEntry(`بازیکن ${player.playerId} برای خروج از زندان ۵۰$ پرداخت کرد.`, 'payment', { playerId: player.playerId, moneyDelta: -50, moneyAmount: 50, reason: 'خروج از زندان' }));
     } else {
-      player.jailTurns = 1;
-      appendLog(nextState, createLogEntry(`بازیکن ${player.playerId} این نوبت را در زندان از دست داد.`, 'jail', { playerId: player.playerId }));
+      player.jailTurns += 1;
+      const remainingAttempts = Math.max(0, JAIL_FREE_RELEASE_AFTER_FAILED_ROLLS - player.jailTurns);
+      const hintText = remainingAttempts > 0
+        ? ` ${remainingAttempts} تلاش دیگر تا آزادی رایگان باقی مانده است.`
+        : ' نوبت بعد، بدون پرداخت آزاد می‌شود.';
+      appendLog(nextState, createLogEntry(`بازیکن ${player.playerId} برای خروج از زندان جفت نیاورد و این نوبت را از دست داد.${hintText}`, 'jail', { playerId: player.playerId, reason: 'زندان' }));
       beginPostRollPhase(nextState, false);
       return { nextState, movementPath: [], rolledPlayerId: player.playerId };
     }
@@ -496,6 +503,22 @@ export const applyRoll = (state, diceValues) => {
   resolveTileAfterMove(nextState, targetPosition, diceSum, isDouble, false);
   markBankruptPlayers(nextState);
   return { nextState, movementPath, rolledPlayerId: player.playerId };
+};
+
+export const payJailBail = (state) => {
+  const nextState = cloneState(state);
+  const player = currentPlayer(nextState);
+
+  if (nextState.winnerId || nextState.pending || nextState.phase !== 'awaitRoll' || player.bankrupt || !player.inJail || player.money < JAIL_BAIL_AMOUNT) {
+    return nextState;
+  }
+
+  player.money -= JAIL_BAIL_AMOUNT;
+  nextState.freeParkingPot += JAIL_BAIL_AMOUNT;
+  releasePlayerFromJail(player);
+  appendLog(nextState, createLogEntry(`بازیکن ${player.playerId} برای آزادی از زندان ${JAIL_BAIL_AMOUNT}$ پرداخت کرد.`, 'payment', { playerId: player.playerId, moneyDelta: -JAIL_BAIL_AMOUNT, moneyAmount: JAIL_BAIL_AMOUNT, reason: 'آزادی از زندان' }));
+  markBankruptPlayers(nextState);
+  return nextState;
 };
 
 export const endTurn = (state) => {

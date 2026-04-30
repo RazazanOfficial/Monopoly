@@ -422,17 +422,25 @@
   gap: 10px;
   min-height: 56px;
   border-radius: 18px;
-  border: 1px solid rgba(15, 23, 42, 0.16);
+  border: 3px solid rgba(15, 23, 42, 0.24);
   padding: 12px 14px;
   font-size: 0.96rem;
   font-weight: 900;
-  box-shadow: 0 12px 22px rgba(15, 23, 42, 0.18), inset 0 1px 0 rgba(255,255,255,0.22);
+  box-shadow: 0 10px 18px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255,255,255,0.22);
   transition: transform 0.18s ease, filter 0.18s ease, box-shadow 0.18s ease;
 }
 
+.tile-modal-action-btn::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(135deg, rgba(255,255,255,0.14) 0px, rgba(255,255,255,0.14) 8px, transparent 8px, transparent 16px);
+  pointer-events: none;
+}
+
 .tile-modal-action-btn:hover {
-  filter: brightness(1.03);
-  box-shadow: 0 16px 28px rgba(15, 23, 42, 0.22), inset 0 1px 0 rgba(255,255,255,0.28);
+  filter: brightness(1.02);
+  box-shadow: 0 12px 22px rgba(15, 23, 42, 0.12), inset 0 1px 0 rgba(255,255,255,0.28);
 }
 
 .tile-modal-action-btn:active {
@@ -444,35 +452,37 @@
   inset-inline-end: 10px;
   bottom: -10px;
   font-size: 2.3rem;
-  opacity: 0.14;
+  opacity: 0.13;
   pointer-events: none;
 }
 
-.tile-modal-action-btn__mainIcon {
-  position: relative;
-  z-index: 1;
-  font-size: 1.05rem;
-  line-height: 1;
-}
-
+.tile-modal-action-btn__mainIcon,
 .tile-modal-action-btn__label {
   position: relative;
   z-index: 1;
 }
 
+.tile-modal-action-btn__mainIcon {
+  font-size: 1.05rem;
+  line-height: 1;
+}
+
 .tile-modal-action-btn--success {
-  background: linear-gradient(180deg, #22c55e 0%, #15803d 100%);
-  color: #ffffff;
+  background: linear-gradient(180deg, #cdecc9 0%, #b8dfb2 100%);
+  border-color: #2f855a;
+  color: #1f5138;
 }
 
 .tile-modal-action-btn--neutral {
-  background: linear-gradient(180deg, #ef4444 0%, #b91c1c 100%);
-  color: #ffffff;
+  background: linear-gradient(180deg, #f7d8d4 0%, #efc0bb 100%);
+  border-color: #c2410c;
+  color: #7c2d12;
 }
 
 .tile-modal-action-btn--warning {
-  background: linear-gradient(180deg, #f59e0b 0%, #d97706 58%, #92400e 100%);
-  color: #fff7ed;
+  background: linear-gradient(180deg, #f6e3b8 0%, #eed38e 100%);
+  border-color: #b7791f;
+  color: #6b3e07;
 }
 
 @media (max-width: 640px) {

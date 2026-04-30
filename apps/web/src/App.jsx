@@ -5,7 +5,7 @@ import BoardTile from './components/BoardTile';
 import CardRevealModal from './components/CardRevealModal';
 import Dice3D from './components/Dice3D';
 import ModalTileInfo from './components/ModalTileInfo';
-import { applyRoll, buildOnTile, buyPendingProperty, canBuildOnTile, canStartTrade, createInitialGameState, endTurn, executeTrade, finalizeAuction, getPlayerAssets, hydrateSavedState, resetGame, resolvePendingCard, skipPendingProperty, startPendingPropertyAuction, submitAuctionBid, withdrawFromAuction } from './game/engine.js';
+import { applyRoll, buildOnTile, buyPendingProperty, canBuildOnTile, canStartTrade, createInitialGameState, endTurn, executeTrade, finalizeAuction, getPlayerAssets, hydrateSavedState, payJailBail, resetGame, resolvePendingCard, skipPendingProperty, startPendingPropertyAuction, submitAuctionBid, withdrawFromAuction } from './game/engine.js';
 import { getTokenTheme } from './game/tokens.js';
 
 const STORAGE_KEY = 'monopoly-web-local-v5';
@@ -422,16 +422,41 @@ function AuctionModal({ pendingAuction, players, nowMs, onBid, onWithdraw }) {
 const CenterDeck = forwardRef(function CenterDeck({ type }, ref) {
   const isChance = type === 'chance';
   const Icon = isChance ? FaQuestion : FaGift;
-  const accent = isChance ? 'from-amber-200 via-yellow-100 to-orange-100 border-amber-300/80 text-amber-950' : 'from-sky-200 via-cyan-100 to-blue-100 border-sky-300/80 text-sky-950';
-  const ring = isChance ? 'shadow-[0_16px_28px_rgba(217,119,6,0.24)]' : 'shadow-[0_16px_28px_rgba(14,165,233,0.20)]';
+  const palette = isChance
+    ? {
+        card: 'from-[#fff4c9] via-[#ffe79c] to-[#f7d46e] border-[#b7791f] text-[#6b3e07]',
+        chip: 'bg-[#facc15] text-[#5b3a00]',
+        woodShadow: 'shadow-[0_18px_32px_rgba(120,53,15,0.30)]',
+      }
+    : {
+        card: 'from-[#dff6ff] via-[#bae8ff] to-[#7dd3fc] border-[#0369a1] text-[#0c4a6e]',
+        chip: 'bg-[#38bdf8] text-[#083344]',
+        woodShadow: 'shadow-[0_18px_32px_rgba(12,74,110,0.24)]',
+      };
+
   return (
-    <div ref={ref} className={`relative h-[22%] w-[28%] min-h-[92px] min-w-[108px] ${ring}`}>
-      <div className="absolute inset-0 translate-x-3 translate-y-3 rounded-[22px] border border-white/50 bg-white/35" />
-      <div className="absolute inset-0 translate-x-1.5 translate-y-1.5 rounded-[22px] border border-white/60 bg-white/55" />
-      <div className={`relative flex h-full w-full flex-col items-center justify-center rounded-[24px] border bg-gradient-to-br ${accent} px-3 py-3 text-center`}>
-        <div className="grid h-9 w-9 place-items-center rounded-2xl border border-black/10 bg-white/65 text-base shadow-sm"><Icon /></div>
-        <div className="mt-2 text-[clamp(10px,1.35cqmin,14px)] font-black">{isChance ? 'کارت شانس' : 'کارت صندوق'}</div>
-        <div className="mt-1 text-[clamp(8px,1.1cqmin,11px)] font-bold opacity-75">Deck</div>
+    <div ref={ref} className={`relative h-[24%] w-[30%] min-h-[106px] min-w-[124px] ${palette.woodShadow}`}>
+      <div className="absolute inset-0 rounded-[26px] border-[3px] border-[#5f3b20] bg-[linear-gradient(135deg,#8c6239_0%,#71492b_42%,#9a6b45_100%)]" />
+      <div className="absolute inset-[8px] rounded-[20px] border-2 border-[#4b2e18] bg-[linear-gradient(180deg,rgba(46,28,16,0.24),rgba(28,18,10,0.08))]" />
+
+      {[0, 1, 2].map((index) => (
+        <div
+          key={index}
+          className={`absolute left-1/2 top-1/2 h-[68%] w-[66%] rounded-[18px] border-2 bg-gradient-to-br ${palette.card}`}
+          style={{
+            transform: `translate(-50%, -50%) translate(${index * 6}px, ${index * 3}px) rotate(${index === 0 ? -8 : index === 1 ? -2 : 5}deg)`,
+            opacity: index === 2 ? 1 : 0.72,
+            boxShadow: '0 6px 14px rgba(15,23,42,0.18)',
+          }}
+        />
+      ))}
+
+      <div className="absolute inset-0 flex items-center justify-center">
+        <div className={`relative z-10 flex h-[66%] w-[62%] flex-col items-center justify-center rounded-[18px] border-2 bg-gradient-to-br ${palette.card} text-center`}>
+          <div className="grid h-9 w-9 place-items-center rounded-2xl border border-black/10 bg-white/70 text-base shadow-sm"><Icon /></div>
+          <div className={`mt-2 rounded-full px-2.5 py-1 text-[10px] font-black ${palette.chip}`}>{isChance ? 'کارت شانس' : 'کارت صندوق'}</div>
+          <div className="mt-1 text-[clamp(9px,1.1cqmin,11px)] font-bold opacity-80">Deck Box</div>
+        </div>
       </div>
     </div>
   );
@@ -545,6 +570,7 @@ export default function App() {
   const [displayPositions, setDisplayPositions] = useState(() => extractDisplayPositions(initialGameRef.current.players));
   const [diceValues, setDiceValues] = useState(() => initialGameRef.current.dice || [1, 1]);
   const [isDiceRolling, setIsDiceRolling] = useState(false);
+  const [isDiceSequenceActive, setIsDiceSequenceActive] = useState(false);
   const [isPieceAnimating, setIsPieceAnimating] = useState(false);
   const [steppedOnTile, setSteppedOnTile] = useState(null);
   const [activeTile, setActiveTile] = useState(null);
@@ -788,6 +814,7 @@ export default function App() {
     setSteppedOnTile(null);
     setIsPieceAnimating(false);
     setIsDiceRolling(false);
+    setIsDiceSequenceActive(false);
   };
 
   const getDeckOriginRect = (deckType) => (deckType === 'chance' ? chanceDeckRef.current : chestDeckRef.current)?.getBoundingClientRect?.() || null;
@@ -804,7 +831,7 @@ export default function App() {
     const priority = changes.find((change) => change.amount < 0) || changes[0];
     playMoneySound(priority.amount);
     changes.forEach((change) => {
-      const timeoutId = window.setTimeout(() => setMoneyBursts((current) => current.filter((entry) => entry.id !== change.id)), 1300);
+      const timeoutId = window.setTimeout(() => setMoneyBursts((current) => current.filter((entry) => entry.id !== change.id)), 2150);
       moneyBurstTimersRef.current.push(timeoutId);
     });
   };
@@ -812,7 +839,7 @@ export default function App() {
   const triggerStatusBurst = (label, tone = 'notice') => {
     const burst = { id: `${label}-${Date.now()}-${Math.random().toString(16).slice(2, 6)}`, label, tone };
     setStatusBursts((current) => [...current, burst]);
-    const timeoutId = window.setTimeout(() => setStatusBursts((current) => current.filter((entry) => entry.id !== burst.id)), 1450);
+    const timeoutId = window.setTimeout(() => setStatusBursts((current) => current.filter((entry) => entry.id !== burst.id)), 2250);
     statusBurstTimersRef.current.push(timeoutId);
   };
 
@@ -848,7 +875,7 @@ export default function App() {
     }
 
     setIsPieceAnimating(true);
-    const stepDelay = viewport.width < 640 ? 168 : 194;
+    const stepDelay = viewport.width < 640 ? 212 : 236;
     path.forEach((tileIndex, stepIndex) => {
       const timeoutId = window.setTimeout(() => {
         playStepTick();
@@ -872,16 +899,24 @@ export default function App() {
   };
 
   const handleRollDice = async () => {
-    if (isDiceRolling || isPieceAnimating || gameState.pending || gameState.winnerId || gameState.phase !== 'awaitRoll') return;
+    if (isDiceSequenceActive || isPieceAnimating || gameState.pending || gameState.winnerId || gameState.phase !== 'awaitRoll') return;
     await ensureAudioContext();
     stopAnimations();
     setIsDiceRolling(true);
+    setIsDiceSequenceActive(true);
     playDiceRollSound();
     const dice = [Math.floor(Math.random() * 6) + 1, Math.floor(Math.random() * 6) + 1];
-    const settleDelay = viewport.width < 640 ? 820 : 860;
-    const timerId = window.setTimeout(() => {
+    const rollSpinDelay = viewport.width < 640 ? 940 : 980;
+    const settleDelay = viewport.width < 640 ? 1120 : 1180;
+    const pauseBeforeMove = 200;
+
+    const revealId = window.setTimeout(() => {
       setDiceValues(dice);
       setIsDiceRolling(false);
+    }, rollSpinDelay);
+
+    const resolveId = window.setTimeout(() => {
+      setIsDiceSequenceActive(false);
       const outcome = applyRoll(gameState, dice);
       if (dice[0] === dice[1]) {
         playDoubleSound();
@@ -893,8 +928,9 @@ export default function App() {
         return;
       }
       animateMovement(outcome.rolledPlayerId, outcome.movementPath, outcome.nextState);
-    }, settleDelay);
-    animationRefs.current.push(timerId);
+    }, rollSpinDelay + settleDelay + pauseBeforeMove);
+
+    animationRefs.current.push(revealId, resolveId);
   };
 
   const handleEndTurn = async () => {
@@ -907,7 +943,11 @@ export default function App() {
       handleRollDice();
       return;
     }
-    if (gameState.phase === 'awaitEndTurn' && !gameState.pending && !isPieceAnimating && !isDiceRolling) handleEndTurn();
+    if (gameState.phase === 'awaitEndTurn' && !gameState.pending && !isPieceAnimating && !isDiceSequenceActive) handleEndTurn();
+  };
+
+  const handlePayJailBail = () => {
+    commitGameState(payJailBail(gameState));
   };
 
   const handleBuild = (tileIndex, playerId = activePlayer.playerId) => {
@@ -988,7 +1028,7 @@ export default function App() {
 
   const primaryButtonLabel = gameState.winnerId
     ? `بازیکن ${gameState.winnerId} برنده شد`
-    : isDiceRolling
+    : isDiceSequenceActive
       ? 'در حال پرتاب...'
       : isPieceAnimating
         ? 'در حال حرکت...'
@@ -1000,7 +1040,9 @@ export default function App() {
               ? 'منتظر تصمیم خرید'
               : gameState.phase === 'awaitEndTurn'
                 ? 'اتمام نوبت'
-                : 'پرتاب تاس';
+                : activePlayer.inJail
+                  ? 'تلاش برای جفت'
+                  : 'پرتاب تاس';
 
   const handleCardRevealClose = () => {
     setCardReveal(null);
@@ -1021,16 +1063,24 @@ export default function App() {
       : gameState.pending
         ? 'اول خرید یا رد کردن این خانه را مشخص کن.'
         : gameState.phase === 'awaitRoll'
-          ? 'برای شروع حرکت، تاس را از روی برد پرتاب کن.'
+          ? activePlayer.inJail
+            ? 'یا ۵۰ دلار بده و آزاد شو، یا تاس بنداز و برای جفت تلاش کن.'
+            : 'برای شروع حرکت، تاس را از روی برد پرتاب کن.'
           : 'اکنون می‌توانی معامله کنی یا نوبت را تمام کنی.';
 
-  const actionDisabled = isDiceRolling || isPieceAnimating || Boolean(gameState.winnerId);
+  const actionDisabled = isDiceSequenceActive || isPieceAnimating || Boolean(gameState.winnerId);
+  const jailFailedAttempts = activePlayer.inJail ? (activePlayer.jailTurns || 0) : 0;
+  const jailAutoReleaseReady = activePlayer.inJail && jailFailedAttempts >= 3;
+  const jailAttemptsLeft = Math.max(0, 3 - jailFailedAttempts);
+  const showJailControls = activePlayer.inJail && gameState.phase === 'awaitRoll' && !gameState.pending && !gameState.winnerId;
+  const canPayBail = showJailControls && activePlayer.money >= 50 && !actionDisabled;
 
   return (
-    <div className="relative h-[100dvh] w-full overflow-hidden bg-[#06101d] text-white selection:bg-cyan-300/20">
+    <div className="relative h-[100dvh] w-full overflow-hidden bg-[#2b1c14] text-white selection:bg-amber-200/30">
       <div className="pointer-events-none absolute inset-0 overflow-hidden">
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_15%,rgba(14,165,233,0.18),transparent_20%),radial-gradient(circle_at_80%_85%,rgba(59,130,246,0.10),transparent_24%),linear-gradient(180deg,#050c15_0%,#07121e_55%,#040811_100%)]" />
-        <div className="absolute inset-x-0 top-0 h-28 bg-[linear-gradient(180deg,rgba(255,255,255,0.05),transparent)]" />
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_18%_15%,rgba(250,204,21,0.16),transparent_18%),radial-gradient(circle_at_82%_18%,rgba(120,53,15,0.18),transparent_24%),radial-gradient(circle_at_70%_82%,rgba(148,163,184,0.08),transparent_22%),linear-gradient(180deg,#3d2a1d_0%,#24170f_54%,#120b07_100%)]" />
+        <div className="absolute inset-0 bg-[repeating-linear-gradient(135deg,rgba(255,255,255,0.015)_0px,rgba(255,255,255,0.015)_2px,transparent_2px,transparent_12px)]" />
+        <div className="absolute inset-x-0 top-0 h-28 bg-[linear-gradient(180deg,rgba(255,248,220,0.10),transparent)]" />
       </div>
 
       {drawerButtonGroups.map((group) => (
@@ -1072,7 +1122,7 @@ export default function App() {
         <div className="relative flex items-center justify-center">
           <div
             ref={boardRef}
-            className="relative grid rounded-[30px] bg-[#0a619b] p-[4px] shadow-[0_30px_110px_rgba(2,6,23,0.58)] md:rounded-[36px] md:p-2"
+            className="relative grid rounded-[30px] border border-[#5b3922] bg-[linear-gradient(135deg,#a9784d_0%,#835632_42%,#b28053_100%)] p-[4px] shadow-[0_30px_110px_rgba(27,15,8,0.52)] md:rounded-[36px] md:p-2"
             style={{
               width: boardSize,
               height: boardSize,
@@ -1081,7 +1131,8 @@ export default function App() {
               gap: viewport.width < 640 ? 2 : 4,
             }}
           >
-            <div className="col-start-2 col-end-11 row-start-2 row-end-11 relative overflow-hidden rounded-[22px] border border-slate-900/20 bg-[radial-gradient(ellipse_at_center,#18263f_0%,#0b132b_62%,#050a1f_100%)] shadow-inner md:rounded-[28px]">
+            <div className="col-start-2 col-end-11 row-start-2 row-end-11 relative overflow-hidden rounded-[22px] border border-[#533420]/70 bg-[radial-gradient(ellipse_at_center,#64795c_0%,#4b5b45_42%,#322f26_100%)] shadow-inner md:rounded-[28px]">
+              <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_left,rgba(255,248,220,0.16),transparent_24%),repeating-linear-gradient(135deg,rgba(255,255,255,0.025)_0px,rgba(255,255,255,0.025)_2px,transparent_2px,transparent_16px)] opacity-60" />
               <div className="absolute left-[8%] top-[10%] z-10"><CenterDeck ref={chanceDeckRef} type="chance" /></div>
               <div className="absolute bottom-[28%] right-[8%] z-10"><CenterDeck ref={chestDeckRef} type="chest" /></div>
 
@@ -1102,18 +1153,45 @@ export default function App() {
                 })}
               </div>
 
-              <div className="absolute bottom-[8%] left-1/2 z-20 flex w-[min(52%,310px)] -translate-x-1/2 flex-col items-center rounded-[28px] border border-white/15 bg-slate-950/60 px-4 py-4 shadow-[0_24px_60px_rgba(2,6,23,0.45)] backdrop-blur-xl md:px-5">
-                {/* <div className="text-[11px] font-black tracking-[0.28em] text-white/40">TURN {gameState.turnNumber}</div> */}
+              <div className="absolute bottom-[8%] left-1/2 z-20 flex w-[min(56%,338px)] -translate-x-1/2 flex-col items-center rounded-[30px] border border-[#5d4128] bg-[linear-gradient(180deg,rgba(250,243,227,0.96)_0%,rgba(233,221,196,0.94)_100%)] px-4 py-4 text-[#3f2b1d] shadow-[0_24px_60px_rgba(36,22,12,0.34)] backdrop-blur-xl md:px-5">
+                {showJailControls ? (
+                  <div className="mb-3 w-full rounded-[24px] border-2 border-[#2f6f3a] bg-[linear-gradient(135deg,#dff2d8_0%,#b9ddac_100%)] p-3 text-right shadow-[inset_0_1px_0_rgba(255,255,255,0.36)]">
+                    <div className="relative overflow-hidden rounded-[18px] border-2 border-[#2f6f3a] bg-[repeating-linear-gradient(135deg,rgba(255,255,255,0.16)_0px,rgba(255,255,255,0.16)_8px,transparent_8px,transparent_16px),linear-gradient(180deg,#d9efca_0%,#b9dca9_100%)] px-4 py-3">
+                      <div className="pointer-events-none absolute -left-2 top-1/2 -translate-y-1/2 text-[3.6rem] font-black text-[#2f6f3a]/12">$</div>
+                      <div className="flex items-start justify-between gap-3">
+                        <div>
+                          <div className="text-[11px] font-black tracking-[0.24em] text-[#2f6f3a]">JAIL PASS</div>
+                          <div className="mt-1 text-xl font-black text-[#214c27]">۵۰ دلار</div>
+                        </div>
+                        <div className="rounded-full border border-[#2f6f3a]/55 bg-white/60 px-3 py-1 text-[11px] font-black text-[#2f6f3a]">اسکناس آزادی</div>
+                      </div>
+                      <div className="mt-2 text-xs font-bold leading-5 text-[#365134]">
+                        {jailAutoReleaseReady
+                          ? 'سه تلاش ناموفق انجام شده؛ این نوبت با پرتاب تاس، رایگان از زندان آزاد می‌شوی.'
+                          : `یا ۵۰ دلار پرداخت کن، یا برای جفت تاس تلاش کن. ${jailAttemptsLeft} تلاش تا آزادی رایگان باقی مانده است.`}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handlePayJailBail}
+                      disabled={!canPayBail}
+                      className={`mt-3 w-full rounded-2xl border-[3px] px-4 py-2.5 text-sm font-black transition ${canPayBail ? 'border-[#2f6f3a] bg-[#e8f6df] text-[#214c27] active:scale-[0.988]' : 'cursor-not-allowed border-[#95af90] bg-[#edf3ea] text-[#71816f]'}`}
+                    >
+                      پرداخت ۵۰$ و آزادی
+                    </button>
+                  </div>
+                ) : null}
+                <div className="text-[11px] font-black tracking-[0.28em] text-[#86684a]">TURN {gameState.turnNumber}</div>
                 <div className="mt-2 flex items-center gap-6 md:gap-8">
                   <Dice3D value={diceValues[0]} rolling={isDiceRolling} size={viewport.width < 640 ? 50 : 66} />
                   <Dice3D value={diceValues[1]} rolling={isDiceRolling} size={viewport.width < 640 ? 50 : 66} />
                 </div>
-                <div className="mt-3 text-center text-[13px] font-bold text-white/75">{diceValues[0]} + {diceValues[1]}</div>
+                <div className="mt-3 text-center text-[13px] font-bold text-[#5e4a37]">{diceValues[0]} + {diceValues[1]}</div>
                 <button
                   type="button"
                   onClick={handlePrimaryAction}
                   disabled={actionDisabled || Boolean(gameState.pending)}
-                  className={`mt-4 w-full rounded-2xl border-4 border-white px-4 py-3 text-sm font-black shadow-lg transition md:text-base ${actionDisabled || gameState.pending ? 'cursor-not-allowed bg-white/55 text-slate-800/70' : 'bg-emerald-500 text-white active:scale-[0.985]'}`}
+                  className={`mt-4 w-full rounded-2xl border-[3px] px-4 py-3 text-sm font-black shadow-[0_12px_26px_rgba(64,38,17,0.16)] transition md:text-base ${actionDisabled || gameState.pending ? 'cursor-not-allowed border-[#b9ac97] bg-[#e7ddd0] text-[#8e8476]' : 'border-[#2f6f3a] bg-[#3f8b4d] text-white active:scale-[0.985]'}`}
                 >
                   {primaryButtonLabel}
                 </button>
