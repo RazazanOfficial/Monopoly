@@ -23,7 +23,13 @@ export default function BoardTile({ tile, index, playersOnTile = [], ownerPlayer
   const isCorner = ['go', 'jail', 'freeParking', 'goToJail'].includes(tile.type);
   const isOwnable = ['property', 'railroad', 'utility'].includes(tile.type);
   const ownerTheme = ownerPlayer ? getTokenTheme(ownerPlayer.tokenId) : null;
-  const OwnershipIcon = hotel ? FaBuilding : houses > 0 ? FaHouse : FaBookmark;
+  const ownershipIcons = ownerPlayer
+    ? hotel
+      ? [FaBuilding]
+      : houses > 0
+        ? Array.from({ length: houses }, () => FaHouse)
+        : [FaBookmark]
+    : [];
 
   const renderPlayers = () => {
     const count = playersOnTile.length;
@@ -81,10 +87,15 @@ export default function BoardTile({ tile, index, playersOnTile = [], ownerPlayer
         {isOwnable ? (
           <div className={`absolute left-0 right-0 top-0 z-10 flex h-[25%] items-center justify-center border-b-2 bg-black/10 ${border}`}>
             {ownerPlayer ? (
-              <OwnershipIcon
-                className="text-[14cqmin] drop-shadow-md"
-                style={{ color: ownerTheme?.accent || '#64748b', filter: 'drop-shadow(0 2px 3px rgba(15,23,42,0.35))' }}
-              />
+              <div className="flex max-w-[88%] flex-wrap items-center justify-center gap-[2px] md:gap-[4px]">
+                {ownershipIcons.map((IconComponent, iconIndex) => (
+                  <IconComponent
+                    key={`${index}-${iconIndex}`}
+                    className={`drop-shadow-md ${ownershipIcons.length > 2 ? 'text-[9cqmin]' : 'text-[12cqmin]'}`}
+                    style={{ color: ownerTheme?.accent || '#64748b', filter: 'drop-shadow(0 2px 3px rgba(15,23,42,0.35))' }}
+                  />
+                ))}
+              </div>
             ) : null}
           </div>
         ) : null}

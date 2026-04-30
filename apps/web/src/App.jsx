@@ -1,22 +1,24 @@
 import { forwardRef, useEffect, useMemo, useRef, useState } from 'react';
-import { FaBars, FaChevronDown, FaChevronUp, FaGift, FaHandshake, FaHouse, FaQuestion, FaRectangleList, FaRotateRight, FaUsers, FaXmark } from 'react-icons/fa6';
+import { FaBars, FaChevronDown, FaChevronUp, FaCoins, FaGift, FaHandshake, FaHouse, FaQuestion, FaRectangleList, FaRotateRight, FaUsers, FaXmark } from 'react-icons/fa6';
 import { boardData, formatMoney, getTilePosition } from './components/constants';
 import BoardTile from './components/BoardTile';
 import CardRevealModal from './components/CardRevealModal';
 import Dice3D from './components/Dice3D';
 import ModalTileInfo from './components/ModalTileInfo';
-import { applyRoll, buildOnTile, buyPendingProperty, canBuildOnTile, canStartTrade, createInitialGameState, endTurn, executeTrade, getPlayerAssets, hydrateSavedState, resetGame, skipPendingProperty } from './game/engine.js';
+import { applyRoll, buildOnTile, buyPendingProperty, canBuildOnTile, canStartTrade, createInitialGameState, endTurn, executeTrade, finalizeAuction, getPlayerAssets, hydrateSavedState, resetGame, resolvePendingCard, skipPendingProperty, startPendingPropertyAuction, submitAuctionBid, withdrawFromAuction } from './game/engine.js';
 import { getTokenTheme } from './game/tokens.js';
 
 const STORAGE_KEY = 'monopoly-web-local-v5';
 const drawerLabels = { players: 'بازیکن‌ها', assets: 'دارایی‌ها', log: 'رویدادها', controls: 'کنترل بازی' };
 const SOUND_FILES = {
   diceRoll: '/sounds/dice-roll.mp3',
+  diceDouble: '/sounds/dice-double.mp3',
   tileStep: '/sounds/tile-step.mp3',
   buyPrompt: '/sounds/buy-prompt.mp3',
   cardReveal: '/sounds/card-reveal.mp3',
   moneyGain: '/sounds/money-gain.mp3',
   moneyLoss: '/sounds/money-loss.mp3',
+  jailHit: '/sounds/jail-hit.mp3',
 };
 
 const getInitialState = () => {
@@ -32,6 +34,56 @@ const getInitialState = () => {
 const extractDisplayPositions = (players) => players.map((player) => player.position);
 const formatBurstAmount = (amount) => `${amount > 0 ? '+' : ''}${formatMoney(amount)}`;
 
+const isLightHex = (hex) => {
+  const safe = (hex || '#111827').replace('#', '');
+  const normalized = safe.length === 3 ? safe.split('').map((char) => char + char).join('') : safe;
+  const bigint = parseInt(normalized, 16);
+  const r = (bigint >> 16) & 255;
+  const g = (bigint >> 8) & 255;
+  const b = bigint & 255;
+  const luminance = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+  return luminance > 0.6;
+};
+
+const getReadableTokenTextColor = (theme) => (isLightHex(theme?.bg) ? '#0f172a' : '#ffffff');
+const getMoneyHighlightClass = (amount, useDarkText) => {
+  if (amount == null) return useDarkText ? 'text-slate-950' : 'text-white';
+  if (amount >= 0) return useDarkText ? 'text-emerald-800' : 'text-emerald-300';
+  return useDarkText ? 'text-rose-800' : 'text-rose-300';
+};
+
+const getPendingRows = (tile) => {
+  if (!tile) return [];
+  if (tile.type === 'property') {
+    return [
+      { label: 'اجاره پایه', value: tile.rentTable?.[0] },
+      { label: 'اجاره با ست', value: tile.rentTable?.[0] ? tile.rentTable[0] * 2 : null },
+      { label: 'خانه ۱', value: tile.rentTable?.[1] },
+      { label: 'خانه ۲', value: tile.rentTable?.[2] },
+      { label: 'خانه ۳', value: tile.rentTable?.[3] },
+      { label: 'هتل', value: tile.rentTable?.[4] },
+      { type: 'divider', label: 'درآمد مالک' },
+      { label: 'سود هر خانه', value: tile.houseProfit, money: true },
+      { label: 'سود هر هتل', value: tile.hotelProfit, money: true },
+    ];
+  }
+  if (tile.type === 'railroad') {
+    return [
+      { label: '۱ ایستگاه', value: tile.rentTable?.[0] },
+      { label: '۲ ایستگاه', value: tile.rentTable?.[1] },
+      { label: '۳ ایستگاه', value: tile.rentTable?.[2] },
+      { label: '۴ ایستگاه', value: tile.rentTable?.[3] },
+    ];
+  }
+  if (tile.type === 'utility') {
+    return [
+      { label: '۱ شرکت خدماتی', value: '۴× عدد تاس' },
+      { label: '۲ شرکت خدماتی', value: '۱۰× عدد تاس' },
+    ];
+  }
+  return [];
+};
+
 const hexToRgba = (hex, alpha) => {
   const safe = (hex || '#111827').replace('#', '');
   const normalized = safe.length === 3 ? safe.split('').map((char) => char + char).join('') : safe;
@@ -41,6 +93,23 @@ const hexToRgba = (hex, alpha) => {
   const b = bigint & 255;
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 };
+
+
+const LOG_TONE_STYLES = {
+  payment: { background: 'linear-gradient(180deg,#7f1d1d 0%,#450a0a 100%)', borderColor: 'rgba(248,113,113,0.55)', color: '#ffffff', useDarkText: false },
+  purchase: { background: 'linear-gradient(180deg,#065f46 0%,#022c22 100%)', borderColor: 'rgba(52,211,153,0.55)', color: '#ffffff', useDarkText: false },
+  success: { background: 'linear-gradient(180deg,#166534 0%,#052e16 100%)', borderColor: 'rgba(74,222,128,0.55)', color: '#ffffff', useDarkText: false },
+  warning: { background: 'linear-gradient(180deg,#b45309 0%,#78350f 100%)', borderColor: 'rgba(251,191,36,0.5)', color: '#ffffff', useDarkText: false },
+  jail: { background: 'linear-gradient(180deg,#92400e 0%,#78350f 100%)', borderColor: 'rgba(251,191,36,0.42)', color: '#ffffff', useDarkText: false },
+  notice: { background: 'linear-gradient(180deg,#334155 0%,#0f172a 100%)', borderColor: 'rgba(148,163,184,0.4)', color: '#ffffff', useDarkText: false },
+  neutral: { background: 'linear-gradient(180deg,#334155 0%,#0f172a 100%)', borderColor: 'rgba(148,163,184,0.4)', color: '#ffffff', useDarkText: false },
+  info: { background: 'linear-gradient(180deg,#334155 0%,#0f172a 100%)', borderColor: 'rgba(148,163,184,0.4)', color: '#ffffff', useDarkText: false },
+  auction: { background: 'linear-gradient(180deg,#581c87 0%,#2e1065 100%)', borderColor: 'rgba(216,180,254,0.45)', color: '#ffffff', useDarkText: false },
+  trade: { background: 'linear-gradient(180deg,#0f766e 0%,#134e4a 100%)', borderColor: 'rgba(94,234,212,0.45)', color: '#ffffff', useDarkText: false },
+  danger: { background: 'linear-gradient(180deg,#9f1239 0%,#500724 100%)', borderColor: 'rgba(251,113,133,0.45)', color: '#ffffff', useDarkText: false },
+};
+
+const getLogToneStyle = (tone) => LOG_TONE_STYLES[tone] || LOG_TONE_STYLES.neutral;
 
 function IconButton({ icon, label, isActive, onClick, badge }) {
   return (
@@ -63,12 +132,12 @@ function DrawerPanel({ title, open, onClose, children, position = 'left' }) {
   const translateClass = position === 'left' ? (open ? 'translate-x-0 opacity-100' : '-translate-x-[110%] opacity-0') : (open ? 'translate-x-0 opacity-100' : 'translate-x-[110%] opacity-0');
   return (
     <div className={`pointer-events-none absolute top-[calc(env(safe-area-inset-top)+64px)] z-40 h-[min(72vh,680px)] w-[min(92vw,360px)] ${sideClass} ${translateClass} transition duration-300 ease-out`}>
-      <div className="pointer-events-auto flex h-full flex-col overflow-hidden rounded-[28px] border border-white/12 bg-slate-950/84 shadow-[0_22px_80px_rgba(2,6,23,0.58)] backdrop-blur-xl">
-        <div className="flex items-center justify-between gap-3 border-b border-white/10 px-4 py-3" dir="rtl">
+      <div className="pointer-events-auto flex h-full flex-col overflow-hidden rounded-[28px] border border-slate-700 bg-[linear-gradient(180deg,#0e1827_0%,#0a1220_52%,#09111d_100%)] shadow-[0_26px_90px_rgba(2,6,23,0.66)] bg-slate-800">
+        <div className="flex items-center justify-between gap-3 border-b border-slate-700/90b bg-slate-800 px-4 py-3" dir="rtl">
           <div className="text-sm font-black text-white">{title}</div>
-          <button type="button" onClick={onClose} className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-white/80 transition active:scale-95" aria-label="بستن پنل"><FaXmark /></button>
+          <button type="button" onClick={onClose} className="flex h-9 w-9 items-center justify-center rounded-xl border-2 border-slate-400 bg-slate-900 text-white transition active:scale-95" aria-label="بستن پنل"><FaXmark /></button>
         </div>
-        <div className="min-h-0 flex-1 overflow-auto p-4 no-scrollbar">{children}</div>
+        <div className="min-h-0 flex-1 overflow-auto bg-slate-800 p-4 no-scrollbar">{children}</div>
       </div>
     </div>
   );
@@ -81,17 +150,26 @@ function MoneyText({ amount }) {
 
 function PlayerSummaryCard({ player, isCurrent = false }) {
   const theme = player.theme || getTokenTheme(player.tokenId);
+  const textColor = getReadableTokenTextColor(theme);
   return (
-    <div dir="rtl" className="rounded-[22px] border p-3" style={{ background: isCurrent ? hexToRgba(theme.bg, 0.2) : 'rgba(255,255,255,0.05)', borderColor: isCurrent ? hexToRgba(theme.bg, 0.66) : 'rgba(255,255,255,0.1)', color: theme.text }}>
+    <div
+      dir="rtl"
+      className="rounded-[22px] border p-3 shadow-[0_10px_30px_rgba(2,6,23,0.24)]"
+      style={{
+        background: `linear-gradient(145deg, ${theme.strong} 0%, ${theme.bg} 58%, ${theme.accent} 100%)`,
+        borderColor: isCurrent ? hexToRgba(theme.bg, 0.95) : hexToRgba(theme.bg, 0.72),
+        color: textColor,
+      }}
+    >
       <div className="flex items-center gap-3">
-        <img src={player.img} alt={player.name} className="h-12 w-12 rounded-2xl border border-white/70 object-cover shadow-md" />
+        <img src={player.img} alt={player.name} className="h-12 w-12 rounded-2xl border border-white/65 object-cover shadow-md" />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2 text-sm font-black">
             <span>بازیکن {player.playerId}</span>
-            {player.bankrupt ? <span className="rounded-full bg-black/20 px-2 py-0.5 text-[10px]">ورشکسته</span> : null}
-            {player.inJail ? <span className="rounded-full bg-black/20 px-2 py-0.5 text-[10px]">زندان</span> : null}
+            {player.bankrupt ? <span className="rounded-full bg-black/25 px-2 py-0.5 text-[10px]">ورشکسته</span> : null}
+            {player.inJail ? <span className="rounded-full bg-black/25 px-2 py-0.5 text-[10px]">زندان</span> : null}
           </div>
-          <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] opacity-80">
+          <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] font-bold" style={{ color: hexToRgba(textColor === '#ffffff' ? '#ffffff' : '#0f172a', 0.84) }}>
             <MoneyText amount={player.money} /><span>•</span><span>{player.propertyIds.length} ملک</span><span>•</span><span>خانه {player.position}</span>
           </div>
         </div>
@@ -101,51 +179,56 @@ function PlayerSummaryCard({ player, isCurrent = false }) {
 }
 
 function AssetsAccordion({ players, getAssetsForPlayer, onBuild, activePlayerId }) {
-  const [openId, setOpenId] = useState(players[0]?.playerId ?? null);
+  const [openIds, setOpenIds] = useState([]);
 
   useEffect(() => {
-    if (!players.some((player) => player.playerId === openId)) setOpenId(players[0]?.playerId ?? null);
-  }, [players, openId]);
+    setOpenIds((current) => current.filter((playerId) => players.some((player) => player.playerId === playerId)));
+  }, [players]);
+
+  const toggleOpen = (playerId) => {
+    setOpenIds((current) => (current.includes(playerId) ? current.filter((id) => id !== playerId) : [...current, playerId]));
+  };
 
   return (
     <div className="space-y-3" dir="rtl">
       {players.map((player) => {
         const theme = player.theme || getTokenTheme(player.tokenId);
+        const textColor = getReadableTokenTextColor(theme);
         const assets = getAssetsForPlayer(player.playerId);
-        const isOpen = openId === player.playerId;
+        const isOpen = openIds.includes(player.playerId);
         return (
-          <div key={player.playerId} className="overflow-hidden rounded-[24px] border border-white/10 bg-white/[0.04]">
+          <div key={player.playerId} className="overflow-hidden rounded-[24px] border border-slate-700 bg-[#0b1422]">
             <button
               type="button"
-              onClick={() => setOpenId((current) => (current === player.playerId ? null : player.playerId))}
+              onClick={() => toggleOpen(player.playerId)}
               className="flex w-full items-center justify-between gap-3 px-4 py-3 text-right"
-              style={{ background: hexToRgba(theme.bg, 0.92), color: theme.text }}
+              style={{ background: `linear-gradient(140deg, ${theme.strong} 0%, ${theme.bg} 100%)`, color: textColor }}
             >
               <div className="min-w-0 flex-1">
                 <div className="text-sm font-black">بازیکن {player.playerId}</div>
-                <div className="mt-1 text-xs opacity-85">{assets.length} دارایی</div>
+                <div className="mt-1 text-xs font-bold opacity-90">{assets.length} دارایی</div>
               </div>
               <div className="flex items-center gap-3">
-                <div className={`text-sm font-black ${player.money >= 0 ? 'text-emerald-200' : 'text-rose-200'}`}>{formatMoney(player.money)}</div>
+                <div className={`text-sm font-black ${player.money >= 0 ? 'text-emerald-300' : 'text-rose-300'}`}>{formatMoney(player.money)}</div>
                 {isOpen ? <FaChevronUp /> : <FaChevronDown />}
               </div>
             </button>
             {isOpen ? (
-              <div className="space-y-3 p-3">
-                {assets.length === 0 ? <div className="rounded-[20px] border border-dashed border-white/15 bg-white/[0.03] p-4 text-sm text-white/60">هنوز ملکی ثبت نشده است.</div> : assets.map((asset) => (
-                  <div key={asset.tileIndex} className="rounded-[20px] border border-white/10 bg-white/5 p-3">
+              <div className="space-y-3 bg-[linear-gradient(180deg,#0b1422_0%,#08111d_100%)] p-3">
+                {assets.length === 0 ? <div className="rounded-[20px] border border-dashed border-slate-600 bg-slate-900 p-4 text-sm text-slate-300">هنوز ملکی ثبت نشده است.</div> : assets.map((asset) => (
+                  <div key={asset.tileIndex} className="rounded-[20px] border border-slate-700 bg-slate-900 p-3">
                     <div className="flex items-start justify-between gap-3">
                       <div>
-                        <div className="text-sm font-black text-white whitespace-pre-line">{asset.name}</div>
-                        <div className="mt-1 text-xs text-white/65">اجاره: {formatMoney(asset.currentRent)} • ساخت: {formatMoney(asset.houseCost)}</div>
-                        <div className="mt-1 text-xs text-white/50">{asset.hotel ? 'هتل ساخته شده' : `${asset.houses} خانه`}</div>
+                        <div className="whitespace-pre-line text-sm font-black text-white">{asset.name}</div>
+                        <div className="mt-1 text-xs text-slate-300">اجاره: {formatMoney(asset.currentRent)} • ساخت: {formatMoney(asset.houseCost)}</div>
+                        <div className="mt-1 text-xs text-slate-400">{asset.hotel ? 'هتل ساخته شده' : `${asset.houses} خانه`}</div>
                       </div>
                       {asset.type === 'property' ? (
                         <button
                           type="button"
                           onClick={() => onBuild(asset.tileIndex, player.playerId)}
                           disabled={!asset.canBuild || player.playerId !== activePlayerId}
-                          className={`rounded-2xl px-3 py-2 text-xs font-black transition ${asset.canBuild ? 'bg-emerald-400 text-slate-950 active:scale-[0.98]' : 'cursor-not-allowed bg-white/10 text-white/35'}`}
+                          className={`rounded-2xl px-3 py-2 text-xs font-black transition ${asset.canBuild ? 'bg-emerald-400 text-slate-950 active:scale-[0.98]' : 'cursor-not-allowed bg-slate-800 text-slate-500'}`}
                         >
                           ساخت
                         </button>
@@ -162,13 +245,13 @@ function AssetsAccordion({ players, getAssetsForPlayer, onBuild, activePlayerId 
   );
 }
 
-function HighlightedLogText({ entry }) {
-  const parts = entry.text.split(/(\d+\$)/g);
-  const amountColor = entry.moneyDelta == null ? '' : entry.moneyDelta >= 0 ? 'text-emerald-300' : 'text-rose-300';
+function HighlightedLogText({ entry, useDarkText = false }) {
+  const parts = entry.text.split(/(\$?\d+\$?)/g);
+  const amountColor = getMoneyHighlightClass(entry.moneyDelta, useDarkText);
   return (
     <span>
       {parts.map((part, index) => {
-        if (/^\d+\$$/.test(part)) return <span key={`${entry.id}-${index}`} className={`font-black ${amountColor || 'text-white'}`}>{part}</span>;
+        if (/^\$?\d+\$?$/.test(part)) return <span key={`${entry.id}-${index}`} className={`font-black ${amountColor}`}>{part}</span>;
         return <span key={`${entry.id}-${index}`}>{part}</span>;
       })}
     </span>
@@ -178,16 +261,23 @@ function HighlightedLogText({ entry }) {
 function EventLog({ entries, players }) {
   const playerMap = useMemo(() => Object.fromEntries(players.map((player) => [player.playerId, player])), [players]);
   return (
-    <div className="space-y-2" dir="rtl">
+    <div className="h-full space-y-2 overflow-y-auto pl-1 pr-1" dir="rtl">
       {entries.map((entry) => {
-        const player = entry.playerId ? playerMap[entry.playerId] : null;
-        const theme = player?.theme || (player ? getTokenTheme(player.tokenId) : null);
-        const background = theme ? hexToRgba(theme.bg, 0.28) : 'rgba(255,255,255,0.05)';
-        const borderColor = theme ? hexToRgba(theme.bg, 0.5) : 'rgba(255,255,255,0.1)';
-        const color = theme?.text || '#f8fafc';
+        const sourcePlayer = entry.playerId ? playerMap[entry.playerId] : null;
+        const targetPlayer = entry.targetPlayerId ? playerMap[entry.targetPlayerId] : null;
+        const surface = getLogToneStyle(entry.tone);
         return (
-          <div key={entry.id} className="rounded-[18px] border px-3 py-2 text-sm leading-6" style={{ background, borderColor, color }}>
-            <HighlightedLogText entry={entry} />
+          <div key={entry.id} className="rounded-[18px] border px-3 py-2 text-sm font-bold leading-6 shadow-[0_8px_22px_rgba(2,6,23,0.22)]" style={{ background: surface.background, borderColor: surface.borderColor, color: surface.color }}>
+            <div className="flex items-center justify-between gap-2 text-[11px] font-black opacity-80">
+              <div className="flex flex-wrap items-center gap-2">
+                {sourcePlayer ? <span>بازیکن {sourcePlayer.playerId}</span> : <span>رویداد بازی</span>}
+                {targetPlayer ? <span>→ بازیکن {targetPlayer.playerId}</span> : null}
+                {entry.reason ? <span className="rounded-full bg-black/20 px-2 py-0.5">{entry.reason}</span> : null}
+              </div>
+            </div>
+            <div className="mt-1">
+              <HighlightedLogText entry={entry} useDarkText={surface.useDarkText} />
+            </div>
           </div>
         );
       })}
@@ -195,16 +285,134 @@ function EventLog({ entries, players }) {
   );
 }
 
-function PendingPrompt({ pendingTile, currentPlayer, onBuy, onSkip }) {
+function PendingPrompt({ pendingTile, currentPlayer, onBuy, onSkip, onAuction, boardRect }) {
   if (!pendingTile || !currentPlayer) return null;
   return (
-    <div className="pointer-events-none absolute inset-0 z-40 flex items-center justify-center px-4">
-      <div className="pointer-events-auto w-[min(92%,430px)] rounded-[28px] border border-emerald-300/25 bg-slate-950/92 p-4 shadow-[0_24px_70px_rgba(2,6,23,0.66)] backdrop-blur-xl" dir="rtl">
-        <div className="text-sm font-black text-emerald-100">فرصت خرید</div>
-        <div className="mt-2 text-sm leading-7 text-white/85">بازیکن {currentPlayer.playerId} روی <span className="font-black text-white">{pendingTile.name.replace(/\n/g, ' ')}</span> فرود آمده است. قیمت این خانه <span className="font-black text-emerald-300">{formatMoney(pendingTile.price)}</span> است.</div>
-        <div className="mt-4 grid grid-cols-2 gap-2">
-          <button type="button" onClick={onBuy} className="rounded-2xl bg-white px-3 py-3 text-sm font-black text-slate-950 active:scale-[0.99]">خرید</button>
-          <button type="button" onClick={onSkip} className="rounded-2xl border border-white/20 bg-transparent px-3 py-3 text-sm font-black text-white active:scale-[0.99]">رد کردن</button>
+    <ModalTileInfo
+      tile={pendingTile}
+      isOpen={true}
+      onClose={null}
+      originRect={null}
+      boardRect={boardRect}
+      mode="pending"
+      subtitle={`فرصت خرید برای بازیکن ${currentPlayer.playerId}`}
+      note="این ملک را می‌توانی بخری، از آن بگذری، یا وارد مزایده‌ی عمومی کنی."
+      actions={[
+        { key: 'buy', label: 'خرید ملک', onClick: onBuy, variant: 'success' },
+        { key: 'skip', label: 'رد کردن', onClick: onSkip, variant: 'neutral' },
+        { key: 'auction', label: 'شروع مزایده', onClick: onAuction, variant: 'warning' },
+      ]}
+    />
+  );
+}
+
+function AuctionModal({ pendingAuction, players, nowMs, onBid, onWithdraw }) {
+  const [bidInputs, setBidInputs] = useState({});
+
+  useEffect(() => {
+    if (!pendingAuction) return;
+    const nextMinimum = (pendingAuction.highestBidderId ? pendingAuction.currentBid + 1 : pendingAuction.openingBid) || 1;
+    setBidInputs((current) => {
+      const next = { ...current };
+      players.forEach((player) => {
+        if (player.bankrupt) return;
+        if (pendingAuction.withdrawnPlayerIds?.includes(player.playerId)) {
+          next[player.playerId] = '';
+          return;
+        }
+        const currentValue = Number(next[player.playerId] || 0);
+        if (!currentValue || currentValue <= pendingAuction.currentBid) next[player.playerId] = String(nextMinimum);
+      });
+      return next;
+    });
+  }, [pendingAuction?.currentBid, pendingAuction?.highestBidderId, pendingAuction?.openingBid, pendingAuction?.withdrawnPlayerIds?.join('|'), players]);
+
+  if (!pendingAuction) return null;
+  const tile = boardData[pendingAuction.tileIndex];
+  const remainingMs = Math.max(0, pendingAuction.endsAt - nowMs);
+  const secondsLeft = Math.ceil(remainingMs / 1000);
+  const minimumBid = pendingAuction.highestBidderId ? pendingAuction.currentBid + 1 : pendingAuction.openingBid;
+  const eligiblePlayers = players.filter((player) => pendingAuction.eligiblePlayerIds.includes(player.playerId));
+
+  return (
+    <div className="fixed inset-0 z-[2300] flex items-center justify-center bg-slate-950/70 px-4" dir="rtl">
+      <div className="w-[min(96vw,860px)] overflow-hidden rounded-[34px] border border-slate-700 bg-[linear-gradient(180deg,#101927_0%,#0b1320_100%)] shadow-[0_26px_80px_rgba(2,6,23,0.72)]">
+        <div className={`border-b-4 px-5 py-4 ${tile.style?.stripe || 'bg-slate-700'} ${tile.style?.text || 'text-slate-900'} ${tile.style?.border || 'border-slate-900'}`}>
+          <div className="flex items-center justify-between gap-4 max-md:flex-col max-md:items-start">
+            <div>
+              <div className="text-xs font-black opacity-80">مزایده عمومی</div>
+              <div className="mt-1 whitespace-pre-line text-[28px] leading-none font-black">{tile.name}</div>
+              <div className="mt-2 text-sm font-bold opacity-85">شروع از {formatMoney(pendingAuction.openingBid)} • هر پیشنهاد تازه، تایمر را دوباره روی {Math.round((pendingAuction.durationMs || 12000) / 1000)} ثانیه می‌گذارد.</div>
+            </div>
+            <div className="rounded-[22px] border border-black/15 bg-white/70 px-4 py-3 text-center text-slate-950">
+              <div className="text-[11px] font-black opacity-70">زمان باقی‌مانده</div>
+              <div className="mt-1 text-[28px] font-black leading-none">{secondsLeft}</div>
+            </div>
+          </div>
+        </div>
+
+        <div className="space-y-4 p-5">
+          <div className="rounded-[22px] border border-slate-700 bg-slate-900/80 p-4 text-sm leading-7 text-slate-200">
+            <div>کمترین پیشنهاد فعلی: <span className="font-black text-amber-300">{formatMoney(minimumBid)}</span></div>
+            <div>پیشنهاد برتر: {pendingAuction.highestBidderId ? <span className="font-black text-emerald-300">بازیکن {pendingAuction.highestBidderId} با {formatMoney(pendingAuction.currentBid)}</span> : <span className="font-black text-white">هنوز پیشنهادی ثبت نشده است</span>}</div>
+            <div className="mt-1 text-xs text-slate-400">هر بازیکن می‌تواند پیشنهاد جدید بدهد یا عقب‌نشینی کند. پیشنهاد پایین‌تر از قیمت فعلی پذیرفته نمی‌شود.</div>
+          </div>
+
+          <div className="grid gap-3 md:grid-cols-2">
+            {eligiblePlayers.map((player) => {
+              const withdrawn = pendingAuction.withdrawnPlayerIds?.includes(player.playerId);
+              const isLeader = pendingAuction.highestBidderId === player.playerId;
+              const theme = player.theme || getTokenTheme(player.tokenId);
+              const readable = getReadableTokenTextColor(theme);
+              const suggested = bidInputs[player.playerId] ?? String(minimumBid);
+              const numericBid = Number(suggested) || 0;
+              const insufficient = numericBid > player.money || player.money < minimumBid;
+              return (
+                <div key={player.playerId} className="rounded-[24px] border p-4 shadow-[0_12px_34px_rgba(2,6,23,0.3)]" style={{ background: `linear-gradient(145deg, ${theme.strong} 0%, ${theme.bg} 58%, ${theme.accent} 100%)`, borderColor: hexToRgba(theme.bg, 0.95), color: readable }}>
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <div className="text-sm font-black">بازیکن {player.playerId}</div>
+                      <div className="mt-1 text-xs font-bold opacity-85">موجودی: {formatMoney(player.money)}</div>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 text-[11px] font-black">
+                      {isLeader ? <span className="rounded-full bg-black/25 px-2.5 py-1">پیشتاز</span> : null}
+                      {withdrawn ? <span className="rounded-full bg-black/25 px-2.5 py-1">عقب‌نشینی کرده</span> : null}
+                    </div>
+                  </div>
+
+                  <div className="mt-4 grid grid-cols-[1fr_auto] gap-2">
+                    <input
+                      value={suggested}
+                      onChange={(event) => setBidInputs((current) => ({ ...current, [player.playerId]: event.target.value.replace(/[^\d]/g, '') }))}
+                      disabled={withdrawn || player.bankrupt}
+                      className="w-full rounded-2xl border border-black/15 bg-white/80 px-4 py-3 text-sm font-black text-slate-950 outline-none disabled:cursor-not-allowed disabled:bg-white/40"
+                      placeholder={String(minimumBid)}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => onBid(player.playerId, Number(suggested) || 0)}
+                      disabled={withdrawn || insufficient || player.bankrupt}
+                      className={`rounded-2xl px-4 py-3 text-sm font-black transition ${withdrawn || insufficient || player.bankrupt ? 'cursor-not-allowed bg-white/45 text-slate-700/60' : 'bg-slate-950 text-white active:scale-[0.985]'}`}
+                    >
+                      ثبت پیشنهاد
+                    </button>
+                  </div>
+
+                  <div className="mt-3 flex items-center justify-between gap-3">
+                    <div className="text-xs font-bold opacity-85">{withdrawn ? 'دیگر در این مزایده شرکت نمی‌کند.' : insufficient ? 'برای این قیمت پول کافی ندارد.' : `پیشنهاد بعدی از ${formatMoney(minimumBid)} به بالا`}</div>
+                    <button
+                      type="button"
+                      onClick={() => onWithdraw(player.playerId)}
+                      disabled={withdrawn || player.bankrupt}
+                      className={`rounded-2xl border px-3 py-2 text-xs font-black transition ${withdrawn || player.bankrupt ? 'cursor-not-allowed border-black/10 bg-white/35 text-slate-700/60' : 'border-black/15 bg-white/70 text-slate-950 active:scale-[0.985]'}`}
+                    >
+                      عقب‌نشینی
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         </div>
       </div>
     </div>
@@ -346,13 +554,16 @@ export default function App() {
   const [viewport, setViewport] = useState(() => ({ width: typeof window !== 'undefined' ? window.innerWidth : 1280, height: typeof window !== 'undefined' ? window.innerHeight : 820 }));
   const [cardReveal, setCardReveal] = useState(null);
   const [moneyBursts, setMoneyBursts] = useState([]);
+  const [statusBursts, setStatusBursts] = useState([]);
   const [tradeOpen, setTradeOpen] = useState(false);
+  const [auctionNow, setAuctionNow] = useState(() => Date.now());
 
   const boardRef = useRef(null);
   const chanceDeckRef = useRef(null);
   const chestDeckRef = useRef(null);
   const animationRefs = useRef([]);
   const moneyBurstTimersRef = useRef([]);
+  const statusBurstTimersRef = useRef([]);
   const audioContextRef = useRef(null);
   const soundBuffersRef = useRef({});
   const soundAvailabilityRef = useRef({});
@@ -401,6 +612,7 @@ export default function App() {
   useEffect(() => () => {
     animationRefs.current.forEach((id) => window.clearTimeout(id));
     moneyBurstTimersRef.current.forEach((id) => window.clearTimeout(id));
+    statusBurstTimersRef.current.forEach((id) => window.clearTimeout(id));
   }, []);
 
   useEffect(() => {
@@ -438,6 +650,20 @@ export default function App() {
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    if (gameState.pending?.type !== 'auction') return undefined;
+    setAuctionNow(Date.now());
+    const tickerId = window.setInterval(() => setAuctionNow(Date.now()), 250);
+    const remaining = Math.max(0, gameState.pending.endsAt - Date.now());
+    const timeoutId = window.setTimeout(() => {
+      commitGameState(finalizeAuction(gameState));
+    }, remaining + 20);
+    return () => {
+      window.clearInterval(tickerId);
+      window.clearTimeout(timeoutId);
+    };
+  }, [gameState, gameState.pending?.type, gameState.pending?.endsAt]);
 
   const ensureAudioContext = async () => {
     if (typeof window === 'undefined' || prefersReducedMotion) return null;
@@ -508,6 +734,14 @@ export default function App() {
     ]);
   };
 
+  const playDoubleSound = () => {
+    if (playBufferedSound('diceDouble', { volume: 0.23 })) return;
+    synthTone([
+      { from: 820, to: 1180, duration: 0.12, peak: 0.03, type: 'triangle' },
+      { from: 980, to: 1420, duration: 0.15, peak: 0.026, type: 'triangle', delay: 0.08 },
+    ]);
+  };
+
   const playBuyPromptSound = () => {
     if (playBufferedSound('buyPrompt', { volume: 0.22 })) return;
     synthTone([
@@ -540,6 +774,14 @@ export default function App() {
     ]);
   };
 
+  const playJailSound = () => {
+    if (playBufferedSound('jailHit', { volume: 0.24 })) return;
+    synthTone([
+      { from: 280, to: 180, duration: 0.11, peak: 0.04, type: 'square' },
+      { from: 160, to: 120, duration: 0.13, peak: 0.028, type: 'triangle', delay: 0.06 },
+    ]);
+  };
+
   const stopAnimations = () => {
     animationRefs.current.forEach((id) => window.clearTimeout(id));
     animationRefs.current = [];
@@ -567,9 +809,21 @@ export default function App() {
     });
   };
 
+  const triggerStatusBurst = (label, tone = 'notice') => {
+    const burst = { id: `${label}-${Date.now()}-${Math.random().toString(16).slice(2, 6)}`, label, tone };
+    setStatusBursts((current) => [...current, burst]);
+    const timeoutId = window.setTimeout(() => setStatusBursts((current) => current.filter((entry) => entry.id !== burst.id)), 1450);
+    statusBurstTimersRef.current.push(timeoutId);
+  };
+
   const commitGameState = (nextState) => {
     triggerMoneyBursts(gameState, nextState);
-    if (!gameState.pending && nextState.pending?.type === 'buy') playBuyPromptSound();
+    const newlyJailed = nextState.players.find((player, index) => player.inJail && !gameState.players[index]?.inJail);
+    if (newlyJailed) {
+      playJailSound();
+      triggerStatusBurst(`بازیکن ${newlyJailed.playerId} زندانی شد`, 'jail');
+    }
+    if (nextState.pending?.type === 'buy' && gameState.pending?.type !== 'buy') playBuyPromptSound();
     if (nextState.lastCard && nextState.cardRevealSeq !== gameState.cardRevealSeq) {
       playCardRevealSound();
       setCardReveal({
@@ -594,7 +848,7 @@ export default function App() {
     }
 
     setIsPieceAnimating(true);
-    const stepDelay = viewport.width < 640 ? 150 : 180;
+    const stepDelay = viewport.width < 640 ? 168 : 194;
     path.forEach((tileIndex, stepIndex) => {
       const timeoutId = window.setTimeout(() => {
         playStepTick();
@@ -629,6 +883,10 @@ export default function App() {
       setDiceValues(dice);
       setIsDiceRolling(false);
       const outcome = applyRoll(gameState, dice);
+      if (dice[0] === dice[1]) {
+        playDoubleSound();
+        triggerStatusBurst('جفت تاس!', 'success');
+      }
       if (outcome.movementPath.length === 0) {
         setDisplayPositions(extractDisplayPositions(outcome.nextState.players));
         commitGameState(outcome.nextState);
@@ -688,6 +946,14 @@ export default function App() {
     setTradeOpen(false);
   };
 
+  const handleAuctionBid = (playerId, amount) => {
+    commitGameState(submitAuctionBid(gameState, playerId, amount));
+  };
+
+  const handleAuctionWithdraw = (playerId) => {
+    commitGameState(withdrawFromAuction(gameState, playerId));
+  };
+
   const boardSize = useMemo(() => {
     const safeChrome = viewport.width < 768 ? 124 : 112;
     const maxByWidth = viewport.width < 768 ? viewport.width - 14 : viewport.width - 118;
@@ -726,17 +992,37 @@ export default function App() {
       ? 'در حال پرتاب...'
       : isPieceAnimating
         ? 'در حال حرکت...'
-        : gameState.pending
-          ? 'منتظر تصمیم خرید'
-          : gameState.phase === 'awaitEndTurn'
-            ? 'اتمام نوبت'
-            : 'پرتاب تاس';
+        : gameState.pending?.type === 'auction'
+          ? 'مزایده در جریان'
+          : gameState.pending?.type === 'card'
+            ? 'کارت رویداد باز است'
+            : gameState.pending
+              ? 'منتظر تصمیم خرید'
+              : gameState.phase === 'awaitEndTurn'
+                ? 'اتمام نوبت'
+                : 'پرتاب تاس';
 
-  const controlsMessage = gameState.pending
-    ? 'اول خرید یا رد کردن این خانه را مشخص کن.'
-    : gameState.phase === 'awaitRoll'
-      ? 'برای شروع حرکت، تاس را از روی برد پرتاب کن.'
-      : 'اکنون می‌توانی معامله کنی یا نوبت را تمام کنی.';
+  const handleCardRevealClose = () => {
+    setCardReveal(null);
+    if (gameState.pending?.type !== 'card') return;
+    const resolution = resolvePendingCard(gameState);
+    if (resolution.movementPath.length > 0) {
+      animateMovement(resolution.movedPlayerId, resolution.movementPath, resolution.nextState);
+      return;
+    }
+    setDisplayPositions(extractDisplayPositions(resolution.nextState.players));
+    commitGameState(resolution.nextState);
+  };
+
+  const controlsMessage = gameState.pending?.type === 'auction'
+    ? 'تا پایان مزایده، بقیه‌ی اکشن‌های نوبت قفل هستند.'
+    : gameState.pending?.type === 'card'
+      ? 'کارت رویداد باز است؛ بعد از بستن آن، اثر کارت اجرا می‌شود.'
+      : gameState.pending
+        ? 'اول خرید یا رد کردن این خانه را مشخص کن.'
+        : gameState.phase === 'awaitRoll'
+          ? 'برای شروع حرکت، تاس را از روی برد پرتاب کن.'
+          : 'اکنون می‌توانی معامله کنی یا نوبت را تمام کنی.';
 
   const actionDisabled = isDiceRolling || isPieceAnimating || Boolean(gameState.winnerId);
 
@@ -756,19 +1042,27 @@ export default function App() {
       ))}
 
       <div className="absolute inset-x-0 top-[calc(env(safe-area-inset-top)+12px)] z-20 flex justify-center px-16 md:px-24">
-        <div className="w-[min(720px,100%)] rounded-[28px] border border-white/10 bg-slate-950/52 px-4 py-3 shadow-[0_18px_50px_rgba(2,6,23,0.45)] backdrop-blur-xl" dir="rtl">
+        <div
+          className="w-[min(720px,100%)] rounded-[28px] border-2 px-4 py-3 shadow-[0_18px_50px_rgba(2,6,23,0.45)] bg-[#334155]"
+          dir="rtl"
+          style={{
+            // background: `linear-gradient(145deg, ${activePlayer.theme?.strong || '#0f172a'} 0%, ${activePlayer.theme?.bg || '#1e293b'} 60%, ${activePlayer.theme?.accent || '#334155'} 100%)`,
+            borderColor: hexToRgba(activePlayer.theme?.bg || '#1e293b', 0.95),
+            color: getReadableTokenTextColor(activePlayer.theme || getTokenTheme(activePlayer.tokenId)),
+          }}
+        >
           <div className="flex items-center justify-between gap-3 max-sm:flex-wrap">
             <div className="flex min-w-0 items-center gap-3">
-              <img src={activePlayer.img} alt={activePlayer.name} className="h-12 w-12 rounded-2xl border border-white/70 object-cover shadow-md" />
+              <img src={activePlayer.img} alt={activePlayer.name} className="h-12 w-12 rounded-full object-cover shadow-md" />
               <div className="min-w-0">
                 <div className="text-sm font-black text-white">بازیکن {activePlayer.playerId}</div>
-                <div className="mt-1 truncate text-xs text-white/65">{activePlayer.inJail ? 'در زندان' : gameState.lastAction}</div>
+                <div className="mt-1 truncate text-xs font-bold text-white">{activePlayer.inJail ? 'در زندان' : gameState.lastAction}</div>
               </div>
             </div>
-            <div className="flex items-center gap-2 text-xs text-white/75 max-sm:w-full max-sm:justify-between">
-              <div className="rounded-2xl border border-white/10 bg-white/5 px-3 py-2"><MoneyText amount={activePlayer.money} /></div>
-              <div className="rounded-2xl border border-white/10 bg-white/5 px-3 py-2">ملک {activePlayer.propertyIds.length}</div>
-              <div className="rounded-2xl border border-white/10 bg-white/5 px-3 py-2">{gameState.phase === 'awaitRoll' ? 'آماده پرتاب' : 'بعد از حرکت'}</div>
+            <div className="flex items-center gap-2 text-xs font-bold max-sm:w-full max-sm:justify-between">
+              <div className="rounded-2xl border border-black/15 bg-black/75 px-3 py-2"><MoneyText amount={activePlayer.money} /></div>
+              <div className="rounded-2xl border border-black/15 bg-white/15 px-3 py-2 text-white">تعداد دارایی: {activePlayer.propertyIds.length}</div>
+              <div className="rounded-2xl border border-black/15 bg-white/15 px-3 py-2 text-white">{gameState.phase === 'awaitRoll' ? 'آماده پرتاب' : 'بعد از حرکت'}</div>
             </div>
           </div>
         </div>
@@ -797,9 +1091,20 @@ export default function App() {
                 </div>
               ))}
 
+              <div className="pointer-events-none absolute left-1/2 top-[12%] z-30 flex -translate-x-1/2 flex-col items-center gap-2">
+                {statusBursts.map((burst) => {
+                  const surface = getLogToneStyle(burst.tone);
+                  return (
+                    <div key={burst.id} className="animate-status-burst rounded-full border px-4 py-2 text-xs font-black shadow-[0_14px_34px_rgba(2,6,23,0.34)] md:text-sm" style={{ background: surface.background, borderColor: surface.borderColor, color: surface.color }}>
+                      {burst.label}
+                    </div>
+                  );
+                })}
+              </div>
+
               <div className="absolute bottom-[8%] left-1/2 z-20 flex w-[min(52%,310px)] -translate-x-1/2 flex-col items-center rounded-[28px] border border-white/15 bg-slate-950/60 px-4 py-4 shadow-[0_24px_60px_rgba(2,6,23,0.45)] backdrop-blur-xl md:px-5">
-                <div className="text-[11px] font-black tracking-[0.28em] text-white/40">TURN {gameState.turnNumber}</div>
-                <div className="mt-2 flex items-center gap-3 md:gap-4">
+                {/* <div className="text-[11px] font-black tracking-[0.28em] text-white/40">TURN {gameState.turnNumber}</div> */}
+                <div className="mt-2 flex items-center gap-6 md:gap-8">
                   <Dice3D value={diceValues[0]} rolling={isDiceRolling} size={viewport.width < 640 ? 50 : 66} />
                   <Dice3D value={diceValues[1]} rolling={isDiceRolling} size={viewport.width < 640 ? 50 : 66} />
                 </div>
@@ -814,7 +1119,16 @@ export default function App() {
                 </button>
               </div>
 
-              <PendingPrompt pendingTile={pendingTile} currentPlayer={activePlayer} onBuy={() => commitGameState(buyPendingProperty(gameState))} onSkip={() => commitGameState(skipPendingProperty(gameState))} />
+              {gameState.pending?.type === 'buy' ? (
+                <PendingPrompt
+                  pendingTile={pendingTile}
+                  currentPlayer={activePlayer}
+                  onBuy={() => commitGameState(buyPendingProperty(gameState))}
+                  onSkip={() => commitGameState(skipPendingProperty(gameState))}
+                  onAuction={() => commitGameState(startPendingPropertyAuction(gameState))}
+                  boardRect={boardRect}
+                />
+              ) : null}
             </div>
 
             {boardData.map((tile, index) => {
@@ -841,29 +1155,30 @@ export default function App() {
 
       <DrawerPanel title={drawerLabels.controls} open={openDrawer === 'controls'} onClose={() => setOpenDrawer(null)} position="right">
         <div className="space-y-3" dir="rtl">
-          <div className="rounded-[22px] border border-white/10 bg-white/5 p-4 text-sm leading-7 text-white/75">
+          <div className="rounded-[22px] border border-slate-700 bg-[linear-gradient(180deg,#111c2d_0%,#0c1522_100%)] p-4 text-sm leading-7 text-slate-200">
             <div>بازیکن فعلی: <span className="font-black text-white">{activePlayer.playerId}</span></div>
             <div>پول: <MoneyText amount={activePlayer.money} /></div>
             <div>عدد آخر: <span className="font-black text-white">{diceValues[0]} + {diceValues[1]}</span></div>
             <div className="mt-2 text-xs text-white/55">{controlsMessage}</div>
           </div>
 
-          <button type="button" onClick={() => setTradeOpen(true)} disabled={!canStartTrade(gameState) || actionDisabled} className={`flex w-full items-center justify-center gap-2 rounded-[22px] px-4 py-4 text-sm font-black transition ${canStartTrade(gameState) && !actionDisabled ? 'bg-cyan-300 text-slate-950 active:scale-[0.99]' : 'cursor-not-allowed bg-white/10 text-white/35'}`}>
+          <button type="button" onClick={() => setTradeOpen(true)} disabled={!canStartTrade(gameState) || actionDisabled} className={`flex w-full items-center justify-center gap-2 rounded-[22px] px-4 py-4 text-sm font-black transition ${canStartTrade(gameState) && !actionDisabled ? 'bg-cyan-300 text-slate-950 active:scale-[0.99]' : 'cursor-not-allowed bg-slate-800 text-slate-500'}`}>
             <FaHandshake />معامله
           </button>
 
-          <button type="button" onClick={handleEndTurn} disabled={gameState.phase !== 'awaitEndTurn' || Boolean(gameState.pending) || actionDisabled} className={`flex w-full items-center justify-center gap-2 rounded-[22px] px-4 py-4 text-sm font-black transition ${gameState.phase === 'awaitEndTurn' && !gameState.pending && !actionDisabled ? 'bg-emerald-400 text-slate-950 active:scale-[0.99]' : 'cursor-not-allowed bg-white/10 text-white/35'}`}>
+          <button type="button" onClick={handleEndTurn} disabled={gameState.phase !== 'awaitEndTurn' || Boolean(gameState.pending) || actionDisabled} className={`flex w-full items-center justify-center gap-2 rounded-[22px] px-4 py-4 text-sm font-black transition ${gameState.phase === 'awaitEndTurn' && !gameState.pending && !actionDisabled ? 'bg-emerald-400 text-slate-950 active:scale-[0.99]' : 'cursor-not-allowed bg-slate-800 text-slate-500'}`}>
             اتمام نوبت
           </button>
 
-          <button type="button" onClick={handleNewGame} className="flex w-full items-center justify-center gap-2 rounded-[22px] border border-white/10 bg-white/5 px-4 py-4 text-sm font-black text-white transition active:scale-[0.99]">
+          <button type="button" onClick={handleNewGame} className="flex w-full items-center justify-center gap-2 rounded-[22px] border border-slate-700 bg-[linear-gradient(180deg,#162235_0%,#0b1422_100%)] px-4 py-4 text-sm font-black text-white transition active:scale-[0.99]">
             <FaRotateRight />بازی جدید
           </button>
         </div>
       </DrawerPanel>
 
       <TradeModal isOpen={tradeOpen} activePlayer={activePlayer} players={gameState.players} getAssetsForPlayer={getAssetsForPlayer} onClose={() => setTradeOpen(false)} onConfirm={handleTradeConfirm} />
-      <CardRevealModal card={cardReveal?.card || null} isOpen={Boolean(cardReveal)} onClose={() => setCardReveal(null)} originRect={cardReveal?.originRect || null} boardRect={boardRect} lockedUntil={cardReveal?.lockedUntil || 0} />
+      <AuctionModal pendingAuction={gameState.pending?.type === 'auction' ? gameState.pending : null} players={gameState.players} nowMs={auctionNow} onBid={handleAuctionBid} onWithdraw={handleAuctionWithdraw} />
+      <CardRevealModal card={cardReveal?.card || null} isOpen={Boolean(cardReveal)} onClose={handleCardRevealClose} originRect={cardReveal?.originRect || null} boardRect={boardRect} lockedUntil={cardReveal?.lockedUntil || 0} />
       <ModalTileInfo key={activeTile ? `${activeTile.type}-${activeTile.name}` : 'tile-empty'} tile={activeTile} isOpen={Boolean(activeTile)} onClose={() => { setActiveTile(null); setActiveTileRect(null); }} originRect={activeTileRect} boardRect={boardRect} />
     </div>
   );

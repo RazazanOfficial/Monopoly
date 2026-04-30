@@ -3,6 +3,8 @@ import { boardData, boardLength, PURCHASEABLE_TYPES, getGroupTileIndexes } from 
 import { chanceCards, chestCards } from './cards.js';
 
 const MAX_LOG = 16;
+const AUCTION_OPENING_BID = 10;
+const AUCTION_DURATION_MS = 12000;
 
 const createPlayer = (token, playerId) => ({
   playerId,
@@ -28,7 +30,10 @@ const createLogEntry = (text, tone = 'neutral', meta = {}) => ({
   text,
   tone,
   playerId: meta.playerId ?? inferPlayerId(text),
+  targetPlayerId: typeof meta.targetPlayerId === 'number' ? meta.targetPlayerId : null,
   moneyDelta: typeof meta.moneyDelta === 'number' ? meta.moneyDelta : null,
+  moneyAmount: typeof meta.moneyAmount === 'number' ? meta.moneyAmount : (typeof meta.moneyDelta === 'number' ? Math.abs(meta.moneyDelta) : null),
+  reason: meta.reason || null,
 });
 
 const appendLog = (state, entry) => {
@@ -72,7 +77,7 @@ const ownsFullGroup = (state, playerId, group) => {
   return indexes.length > 0 && indexes.every((index) => getTileState(state, index).ownerPlayerId === playerId);
 };
 
-const getBuildLevel = (tileState) => (tileState.hotel ? 5 : tileState.houses);
+const getBuildLevel = (tileState) => (tileState.hotel ? 4 : tileState.houses);
 
 const getRentAmount = (state, tileIndex, diceSum = 0) => {
   const tile = boardData[tileIndex];
@@ -100,13 +105,56 @@ const getRentAmount = (state, tileIndex, diceSum = 0) => {
   return 0;
 };
 
-const transferMoney = (state, fromPlayerId, toPlayerId, amount, logText) => {
+const getOwnerLandingReward = (tile, tileState) => {
+  if (tile?.type !== 'property') return 0;
+  if (tileState.hotel) return tile.hotelProfit || (tile.houseCost * 4);
+  if (tileState.houses > 0) return (tile.houseProfit || tile.houseCost || 0) * tileState.houses;
+  return 0;
+};
+
+const getAuctionLeader = (pending, players) => {
+  if (!pending || pending.type !== 'auction') return { currentBid: 0, highestBidderId: null };
+  const withdrawn = new Set(pending.withdrawnPlayerIds || []);
+  const history = [...(pending.bidHistory || [])]
+    .filter((entry) => !withdrawn.has(entry.playerId) && players.some((player) => player.playerId === entry.playerId && !player.bankrupt))
+    .sort((a, b) => a.amount - b.amount || a.at - b.at);
+  const best = history.at(-1);
+  return best ? { currentBid: best.amount, highestBidderId: best.playerId } : { currentBid: 0, highestBidderId: null };
+};
+
+const createPlayerPaymentLog = (fromPlayerId, toPlayerId, amount, reason = 'پرداخت') =>
+  createLogEntry(`بازیکن ${fromPlayerId} به بازیکن ${toPlayerId} ${amount}$ بابت ${reason} پول داد.`, 'payment', {
+    playerId: fromPlayerId,
+    targetPlayerId: toPlayerId,
+    moneyDelta: -amount,
+    moneyAmount: amount,
+    reason,
+  });
+
+const buildMovementPathBetween = (startIndex, endIndex, { allowPassGoReward = false, steps = null } = {}) => {
+  if (startIndex === endIndex && !steps) return [];
+  const path = [];
+  if (typeof steps === 'number' && steps < 0) {
+    for (let step = 1; step <= Math.abs(steps); step += 1) path.push((startIndex - step + boardLength) % boardLength);
+    return path;
+  }
+
+  let cursor = startIndex;
+  while (cursor !== endIndex) {
+    cursor = (cursor + 1) % boardLength;
+    path.push(cursor);
+    if (!allowPassGoReward && cursor === 0 && endIndex !== 0) break;
+  }
+  return path;
+};
+
+const transferMoney = (state, fromPlayerId, toPlayerId, amount, reason = 'پرداخت') => {
   const from = state.players.find((player) => player.playerId === fromPlayerId);
   const to = state.players.find((player) => player.playerId === toPlayerId);
   if (!from || !to || amount <= 0) return;
   from.money -= amount;
   to.money += amount;
-  appendLog(state, createLogEntry(logText, 'warning', { playerId: fromPlayerId, moneyDelta: -amount }));
+  appendLog(state, createPlayerPaymentLog(fromPlayerId, toPlayerId, amount, reason));
 };
 
 const sendPlayerToJail = (state, playerId, reasonText) => {
@@ -115,7 +163,7 @@ const sendPlayerToJail = (state, playerId, reasonText) => {
   player.position = JAIL_POSITION;
   player.inJail = true;
   player.jailTurns = 0;
-  appendLog(state, createLogEntry(reasonText, 'warning', { playerId }));
+  appendLog(state, createLogEntry(reasonText, 'jail', { playerId }));
 };
 
 const applyRepairs = (state, playerId, houseCost, hotelCost) => {
@@ -181,30 +229,40 @@ const resolvePurchasableTile = (state, tileIndex, diceSum, extraTurn) => {
       state.pending = { type: 'buy', tileIndex, playerId: player.playerId, price: tile.price };
       state.extraTurnQueued = extraTurn;
       state.phase = 'awaitEndTurn';
-      appendLog(state, createLogEntry(`بازیکن ${player.playerId} روی ${tile.name.replace(/\n/g, ' ')} فرود آمد و می‌تواند آن را بخرد.`, 'info', { playerId: player.playerId }));
+      appendLog(state, createLogEntry(`بازیکن ${player.playerId} روی ${tile.name.replace(/\n/g, ' ')} فرود آمد و می‌تواند آن را بخرد.`, 'notice', { playerId: player.playerId }));
       return;
     }
 
-    appendLog(state, createLogEntry(`بازیکن ${player.playerId} پول کافی برای خرید ${tile.name.replace(/\n/g, ' ')} ندارد.`, 'warning', { playerId: player.playerId }));
+    appendLog(state, createLogEntry(`بازیکن ${player.playerId} پول کافی برای خرید ${tile.name.replace(/\n/g, ' ')} ندارد.`, 'warning', { playerId: player.playerId, reason: 'خرید' }));
     beginPostRollPhase(state, extraTurn);
     return;
   }
 
   if (tileState.ownerPlayerId === player.playerId) {
-    appendLog(state, createLogEntry(`بازیکن ${player.playerId} روی ملک خودش ایستاد.`, 'neutral', { playerId: player.playerId }));
+    const ownerReward = getOwnerLandingReward(tile, tileState);
+    if (ownerReward > 0) {
+      player.money += ownerReward;
+      appendLog(state, createLogEntry(`بازیکن ${player.playerId} از سرمایه‌گذاری روی ${tile.name.replace(/\n/g, ' ')} مبلغ ${ownerReward}$ از بانک گرفت.`, 'success', { playerId: player.playerId, moneyDelta: ownerReward, moneyAmount: ownerReward, reason: 'درآمد مالک' }));
+    } else {
+      appendLog(state, createLogEntry(`بازیکن ${player.playerId} روی ملک خودش ایستاد.`, 'neutral', { playerId: player.playerId }));
+    }
     beginPostRollPhase(state, extraTurn);
     return;
   }
 
   const rent = getRentAmount(state, tileIndex, diceSum);
-  transferMoney(state, player.playerId, tileState.ownerPlayerId, rent, `بازیکن ${player.playerId} مبلغ ${rent}$ اجاره پرداخت کرد.`);
+  transferMoney(state, player.playerId, tileState.ownerPlayerId, rent, 'اجاره');
   markBankruptPlayers(state);
   if (!state.winnerId) beginPostRollPhase(state, extraTurn);
 };
 
-const applyCardEffect = (state, card, tileIndex, diceSum, extraTurn) => {
+const applyCardEffect = (state, pendingCard) => {
   const player = currentPlayer(state);
-  appendLog(state, createLogEntry(`کارت ${boardData[tileIndex].type === 'chance' ? 'شانس' : 'صندوق'}: ${card.text}`, 'info', { playerId: player.playerId }));
+  const { card, tileIndex, diceSum, extraTurn } = pendingCard;
+  const deckLabel = boardData[tileIndex].type === 'chance' ? 'شانس' : 'صندوق';
+  const movementPath = [];
+
+  appendLog(state, createLogEntry(`کارت ${deckLabel}: ${card.text}`, 'notice', { playerId: player.playerId }));
 
   switch (card.effect.type) {
     case 'money': {
@@ -212,39 +270,57 @@ const applyCardEffect = (state, card, tileIndex, diceSum, extraTurn) => {
       if (card.effect.amount < 0 && card.effect.addToParking) state.freeParkingPot += Math.abs(card.effect.amount);
       markBankruptPlayers(state);
       if (!state.winnerId) beginPostRollPhase(state, extraTurn);
-      return;
+      return { movementPath, movedPlayerId: player.playerId };
     }
     case 'goToJail': {
       sendPlayerToJail(state, player.playerId, `بازیکن ${player.playerId} با کارت مستقیم به زندان رفت.`);
       beginPostRollPhase(state, false);
-      return;
+      return { movementPath, movedPlayerId: player.playerId };
     }
     case 'repair': {
       const total = applyRepairs(state, player.playerId, card.effect.house, card.effect.hotel);
-      appendLog(state, createLogEntry(`بازیکن ${player.playerId} مبلغ ${total}$ برای تعمیرات پرداخت کرد.`, 'warning', { playerId: player.playerId, moneyDelta: -total }));
+      appendLog(state, createLogEntry(`بازیکن ${player.playerId} مبلغ ${total}$ برای تعمیرات پرداخت کرد.`, 'warning', { playerId: player.playerId, moneyDelta: -total, moneyAmount: total, reason: 'تعمیرات' }));
       markBankruptPlayers(state);
       if (!state.winnerId) beginPostRollPhase(state, extraTurn);
-      return;
+      return { movementPath, movedPlayerId: player.playerId };
     }
     case 'moveRelative': {
       const nextIndex = (player.position + card.effect.steps + boardLength) % boardLength;
+      movementPath.push(...buildMovementPathBetween(player.position, nextIndex, { steps: card.effect.steps }));
       player.position = nextIndex;
       resolveTileAfterMove(state, nextIndex, diceSum, extraTurn, true);
-      return;
+      markBankruptPlayers(state);
+      return { movementPath, movedPlayerId: player.playerId };
     }
     case 'moveTo': {
-      const passedGo = card.effect.index < player.position;
+      const startPosition = player.position;
+      const passedGo = card.effect.index < startPosition || card.effect.index === 0;
+      movementPath.push(...buildMovementPathBetween(startPosition, card.effect.index, { allowPassGoReward: true }));
       player.position = card.effect.index;
-      if (passedGo || card.effect.index === 0) {
+      if (passedGo) {
         player.money += PASS_GO_AMOUNT;
-        appendLog(state, createLogEntry(`بازیکن ${player.playerId} از شروع عبور کرد و ${PASS_GO_AMOUNT}$ گرفت.`, 'success', { playerId: player.playerId, moneyDelta: PASS_GO_AMOUNT }));
+        appendLog(state, createLogEntry(`بازیکن ${player.playerId} از شروع عبور کرد و ${PASS_GO_AMOUNT}$ گرفت.`, 'success', { playerId: player.playerId, moneyDelta: PASS_GO_AMOUNT, moneyAmount: PASS_GO_AMOUNT, reason: 'عبور از شروع' }));
       }
       resolveTileAfterMove(state, card.effect.index, diceSum, extraTurn, true);
-      return;
+      markBankruptPlayers(state);
+      return { movementPath, movedPlayerId: player.playerId };
     }
     default:
       beginPostRollPhase(state, extraTurn);
+      return { movementPath, movedPlayerId: player.playerId };
   }
+};
+
+export const resolvePendingCard = (state) => {
+  const nextState = cloneState(state);
+  if (!nextState.pending || nextState.pending.type !== 'card') {
+    return { nextState, movementPath: [], movedPlayerId: currentPlayer(nextState).playerId };
+  }
+
+  const pendingCard = nextState.pending;
+  nextState.pending = null;
+  const result = applyCardEffect(nextState, pendingCard);
+  return { nextState, movementPath: result.movementPath || [], movedPlayerId: result.movedPlayerId || pendingCard.playerId };
 };
 
 function resolveTileAfterMove(state, tileIndex, diceSum, extraTurn = false, fromCard = false) {
@@ -260,27 +336,31 @@ function resolveTileAfterMove(state, tileIndex, diceSum, extraTurn = false, from
     case 'tax':
       player.money -= tile.taxAmount;
       state.freeParkingPot += tile.taxAmount;
-      appendLog(state, createLogEntry(`بازیکن ${player.playerId} مبلغ ${tile.taxAmount}$ مالیات پرداخت کرد.`, 'warning', { playerId: player.playerId, moneyDelta: -tile.taxAmount }));
+      appendLog(state, createLogEntry(`بازیکن ${player.playerId} مبلغ ${tile.taxAmount}$ مالیات پرداخت کرد.`, 'payment', { playerId: player.playerId, moneyDelta: -tile.taxAmount, moneyAmount: tile.taxAmount, reason: 'مالیات' }));
       markBankruptPlayers(state);
       if (!state.winnerId) beginPostRollPhase(state, extraTurn);
       return;
     case 'bonus':
       player.money += tile.bonusAmount;
-      appendLog(state, createLogEntry(`بازیکن ${player.playerId} مبلغ ${tile.bonusAmount}$ پاداش گرفت.`, 'success', { playerId: player.playerId, moneyDelta: tile.bonusAmount }));
+      appendLog(state, createLogEntry(`بازیکن ${player.playerId} مبلغ ${tile.bonusAmount}$ پاداش گرفت.`, 'success', { playerId: player.playerId, moneyDelta: tile.bonusAmount, moneyAmount: tile.bonusAmount, reason: 'پاداش' }));
       beginPostRollPhase(state, extraTurn);
       return;
     case 'chance': {
       const card = chanceCards[Math.floor(Math.random() * chanceCards.length)];
       state.cardRevealSeq += 1;
       state.lastCard = { ...card, deckType: 'chance', playerId: player.playerId, revealSeq: state.cardRevealSeq };
-      applyCardEffect(state, state.lastCard, tileIndex, diceSum, extraTurn);
+      state.pending = { type: 'card', tileIndex, playerId: player.playerId, card: state.lastCard, deckType: 'chance', diceSum, extraTurn };
+      state.phase = 'awaitEndTurn';
+      state.extraTurnQueued = extraTurn;
       return;
     }
     case 'chest': {
       const card = chestCards[Math.floor(Math.random() * chestCards.length)];
       state.cardRevealSeq += 1;
       state.lastCard = { ...card, deckType: 'chest', playerId: player.playerId, revealSeq: state.cardRevealSeq };
-      applyCardEffect(state, state.lastCard, tileIndex, diceSum, extraTurn);
+      state.pending = { type: 'card', tileIndex, playerId: player.playerId, card: state.lastCard, deckType: 'chest', diceSum, extraTurn };
+      state.phase = 'awaitEndTurn';
+      state.extraTurnQueued = extraTurn;
       return;
     }
     case 'goToJail':
@@ -290,7 +370,7 @@ function resolveTileAfterMove(state, tileIndex, diceSum, extraTurn = false, from
     case 'freeParking': {
       if (state.freeParkingPot > 0) {
         player.money += state.freeParkingPot;
-        appendLog(state, createLogEntry(`بازیکن ${player.playerId} مبلغ ${state.freeParkingPot}$ از پارکینگ آزاد برداشت کرد.`, 'success', { playerId: player.playerId, moneyDelta: state.freeParkingPot }));
+        appendLog(state, createLogEntry(`بازیکن ${player.playerId} مبلغ ${state.freeParkingPot}$ از پارکینگ آزاد برداشت کرد.`, 'success', { playerId: player.playerId, moneyDelta: state.freeParkingPot, moneyAmount: state.freeParkingPot, reason: 'پارکینگ آزاد' }));
         state.freeParkingPot = 0;
       } else {
         appendLog(state, createLogEntry(`بازیکن ${player.playerId} روی پارکینگ آزاد فرود آمد.`, 'neutral', { playerId: player.playerId }));
@@ -299,11 +379,11 @@ function resolveTileAfterMove(state, tileIndex, diceSum, extraTurn = false, from
       return;
     }
     case 'go':
-      appendLog(state, createLogEntry(`بازیکن ${player.playerId} روی شروع ایستاد.`, 'success', { playerId: player.playerId }));
+      appendLog(state, createLogEntry(`بازیکن ${player.playerId} روی شروع ایستاد.`, 'notice', { playerId: player.playerId }));
       beginPostRollPhase(state, extraTurn);
       return;
     case 'jail':
-      appendLog(state, createLogEntry(`بازیکن ${player.playerId} برای بازدید وارد زندان شد.`, 'neutral', { playerId: player.playerId }));
+      appendLog(state, createLogEntry(`بازیکن ${player.playerId} برای بازدید وارد زندان شد.`, 'jail', { playerId: player.playerId }));
       beginPostRollPhase(state, extraTurn);
       return;
     default:
@@ -388,16 +468,16 @@ export const applyRoll = (state, diceValues) => {
     if (isDouble) {
       player.inJail = false;
       player.jailTurns = 0;
-      appendLog(nextState, createLogEntry(`بازیکن ${player.playerId} با جفت آوردن از زندان آزاد شد.`, 'success', { playerId: player.playerId }));
+      appendLog(nextState, createLogEntry(`بازیکن ${player.playerId} با جفت آوردن از زندان آزاد شد.`, 'success', { playerId: player.playerId, reason: 'جفت تاس' }));
     } else if (player.jailTurns >= 1) {
       player.inJail = false;
       player.jailTurns = 0;
       player.money -= 50;
       nextState.freeParkingPot += 50;
-      appendLog(nextState, createLogEntry(`بازیکن ${player.playerId} برای خروج از زندان ۵۰$ پرداخت کرد.`, 'warning', { playerId: player.playerId, moneyDelta: -50 }));
+      appendLog(nextState, createLogEntry(`بازیکن ${player.playerId} برای خروج از زندان ۵۰$ پرداخت کرد.`, 'payment', { playerId: player.playerId, moneyDelta: -50, moneyAmount: 50, reason: 'خروج از زندان' }));
     } else {
       player.jailTurns = 1;
-      appendLog(nextState, createLogEntry(`بازیکن ${player.playerId} این نوبت را در زندان از دست داد.`, 'warning', { playerId: player.playerId }));
+      appendLog(nextState, createLogEntry(`بازیکن ${player.playerId} این نوبت را در زندان از دست داد.`, 'jail', { playerId: player.playerId }));
       beginPostRollPhase(nextState, false);
       return { nextState, movementPath: [], rolledPlayerId: player.playerId };
     }
@@ -409,7 +489,7 @@ export const applyRoll = (state, diceValues) => {
   const targetPosition = movementPath.at(-1) ?? player.position;
   if (targetPosition < startPosition) {
     player.money += PASS_GO_AMOUNT;
-    appendLog(nextState, createLogEntry(`بازیکن ${player.playerId} از شروع عبور کرد و ${PASS_GO_AMOUNT}$ گرفت.`, 'success', { playerId: player.playerId, moneyDelta: PASS_GO_AMOUNT }));
+    appendLog(nextState, createLogEntry(`بازیکن ${player.playerId} از شروع عبور کرد و ${PASS_GO_AMOUNT}$ گرفت.`, 'success', { playerId: player.playerId, moneyDelta: PASS_GO_AMOUNT, moneyAmount: PASS_GO_AMOUNT, reason: 'عبور از شروع' }));
   }
 
   player.position = targetPosition;
@@ -438,7 +518,7 @@ export const buyPendingProperty = (state) => {
   player.money -= tile.price;
   player.propertyIds.push(tileIndex);
   setTileState(nextState, tileIndex, { ownerPlayerId: player.playerId, houses: 0, hotel: false });
-  appendLog(nextState, createLogEntry(`بازیکن ${player.playerId} ملک ${tile.name.replace(/\n/g, ' ')} را خرید.`, 'success', { playerId: player.playerId, moneyDelta: -tile.price }));
+  appendLog(nextState, createLogEntry(`بازیکن ${player.playerId} ملک ${tile.name.replace(/\n/g, ' ')} را خرید.`, 'purchase', { playerId: player.playerId, moneyDelta: -tile.price, moneyAmount: tile.price, reason: 'خرید ملک' }));
   beginPostRollPhase(nextState, nextState.extraTurnQueued);
   return nextState;
 };
@@ -447,6 +527,101 @@ export const skipPendingProperty = (state) => {
   const nextState = cloneState(state);
   if (!nextState.pending || nextState.pending.type !== 'buy') return nextState;
   appendLog(nextState, createLogEntry(`بازیکن ${currentPlayer(nextState).playerId} از خرید این ملک گذشت.`, 'neutral', { playerId: currentPlayer(nextState).playerId }));
+  beginPostRollPhase(nextState, nextState.extraTurnQueued);
+  return nextState;
+};
+
+export const startPendingPropertyAuction = (state) => {
+  const nextState = cloneState(state);
+  if (!nextState.pending || nextState.pending.type !== 'buy') return nextState;
+
+  const tileIndex = nextState.pending.tileIndex;
+  const tile = boardData[tileIndex];
+  const tileState = getTileState(nextState, tileIndex);
+  if (tileState.ownerPlayerId) return nextState;
+
+  const eligiblePlayerIds = nextState.players
+    .filter((player) => !player.bankrupt && player.money >= AUCTION_OPENING_BID)
+    .map((player) => player.playerId);
+
+  if (!eligiblePlayerIds.length) {
+    appendLog(nextState, createLogEntry(`برای ${tile.name.replace(/\n/g, ' ')} هیچ خریداری در مزایده پیدا نشد.`, 'warning', { playerId: currentPlayer(nextState).playerId }));
+    beginPostRollPhase(nextState, nextState.extraTurnQueued);
+    return nextState;
+  }
+
+  nextState.pending = {
+    type: 'auction',
+    tileIndex,
+    initiatedByPlayerId: currentPlayer(nextState).playerId,
+    openingBid: AUCTION_OPENING_BID,
+    currentBid: 0,
+    highestBidderId: null,
+    bidHistory: [],
+    withdrawnPlayerIds: [],
+    eligiblePlayerIds,
+    durationMs: AUCTION_DURATION_MS,
+    endsAt: Date.now() + AUCTION_DURATION_MS,
+  };
+  nextState.phase = 'awaitEndTurn';
+  appendLog(nextState, createLogEntry(`مزایده برای ${tile.name.replace(/\n/g, ' ')} با قیمت شروع ${AUCTION_OPENING_BID}$ آغاز شد.`, 'auction', { playerId: currentPlayer(nextState).playerId }));
+  return nextState;
+};
+
+export const submitAuctionBid = (state, playerId, amount) => {
+  const nextState = cloneState(state);
+  if (!nextState.pending || nextState.pending.type !== 'auction') return nextState;
+
+  const bidder = nextState.players.find((player) => player.playerId === playerId && !player.bankrupt);
+  if (!bidder) return nextState;
+  if (!nextState.pending.eligiblePlayerIds.includes(playerId)) return nextState;
+  if ((nextState.pending.withdrawnPlayerIds || []).includes(playerId)) return nextState;
+
+  const minimumBid = nextState.pending.highestBidderId ? nextState.pending.currentBid + 1 : nextState.pending.openingBid;
+  const safeAmount = Math.max(0, Number(amount) || 0);
+  if (safeAmount < minimumBid || bidder.money < safeAmount) return nextState;
+
+  nextState.pending.currentBid = safeAmount;
+  nextState.pending.highestBidderId = playerId;
+  nextState.pending.bidHistory = [...(nextState.pending.bidHistory || []), { playerId, amount: safeAmount, at: Date.now() }];
+  nextState.pending.endsAt = Date.now() + (nextState.pending.durationMs || AUCTION_DURATION_MS);
+  appendLog(nextState, createLogEntry(`بازیکن ${playerId} در مزایده‌ی ${boardData[nextState.pending.tileIndex].name.replace(/\n/g, ' ')} مبلغ ${safeAmount}$ پیشنهاد داد.`, 'auction', { playerId, moneyAmount: safeAmount, reason: 'مزایده' }));
+  return nextState;
+};
+
+export const withdrawFromAuction = (state, playerId) => {
+  const nextState = cloneState(state);
+  if (!nextState.pending || nextState.pending.type !== 'auction') return nextState;
+  if (!nextState.pending.eligiblePlayerIds.includes(playerId)) return nextState;
+  if ((nextState.pending.withdrawnPlayerIds || []).includes(playerId)) return nextState;
+
+  nextState.pending.withdrawnPlayerIds = [...(nextState.pending.withdrawnPlayerIds || []), playerId];
+  const leader = getAuctionLeader(nextState.pending, nextState.players);
+  nextState.pending.currentBid = leader.currentBid;
+  nextState.pending.highestBidderId = leader.highestBidderId;
+  appendLog(nextState, createLogEntry(`بازیکن ${playerId} از مزایده‌ی ${boardData[nextState.pending.tileIndex].name.replace(/\n/g, ' ')} عقب‌نشینی کرد.`, 'notice', { playerId }));
+  return nextState;
+};
+
+export const finalizeAuction = (state) => {
+  const nextState = cloneState(state);
+  if (!nextState.pending || nextState.pending.type !== 'auction') return nextState;
+
+  const tileIndex = nextState.pending.tileIndex;
+  const tile = boardData[tileIndex];
+  const leader = getAuctionLeader(nextState.pending, nextState.players);
+  const winner = nextState.players.find((player) => player.playerId === leader.highestBidderId && !player.bankrupt);
+
+  if (!winner || !leader.currentBid || winner.money < leader.currentBid) {
+    appendLog(nextState, createLogEntry(`مزایده‌ی ${tile.name.replace(/\n/g, ' ')} بدون برنده تمام شد.`, 'warning', { playerId: currentPlayer(nextState).playerId }));
+    beginPostRollPhase(nextState, nextState.extraTurnQueued);
+    return nextState;
+  }
+
+  winner.money -= leader.currentBid;
+  if (!winner.propertyIds.includes(tileIndex)) winner.propertyIds.push(tileIndex);
+  setTileState(nextState, tileIndex, { ownerPlayerId: winner.playerId, houses: 0, hotel: false });
+  appendLog(nextState, createLogEntry(`ملک ${tile.name.replace(/\n/g, ' ')} در مزایده با مبلغ ${leader.currentBid}$ به بازیکن ${winner.playerId} فروخته شد.`, 'purchase', { playerId: winner.playerId, moneyDelta: -leader.currentBid, moneyAmount: leader.currentBid, reason: 'مزایده' }));
   beginPostRollPhase(nextState, nextState.extraTurnQueued);
   return nextState;
 };
@@ -470,13 +645,13 @@ export const buildOnTile = (state, tileIndex) => {
   const tileState = getTileState(nextState, tileIndex);
   player.money -= tile.houseCost;
 
-  if (tileState.houses >= 4) {
+  if (tileState.houses >= 3) {
     tileState.houses = 0;
     tileState.hotel = true;
-    appendLog(nextState, createLogEntry(`روی ${tile.name.replace(/\n/g, ' ')} هتل ساخته شد.`, 'success', { playerId: player.playerId, moneyDelta: -tile.houseCost }));
+    appendLog(nextState, createLogEntry(`روی ${tile.name.replace(/\n/g, ' ')} هتل ساخته شد.`, 'purchase', { playerId: player.playerId, moneyDelta: -tile.houseCost, moneyAmount: tile.houseCost, reason: 'ساخت هتل' }));
   } else {
     tileState.houses += 1;
-    appendLog(nextState, createLogEntry(`روی ${tile.name.replace(/\n/g, ' ')} یک خانه ساخته شد.`, 'success', { playerId: player.playerId, moneyDelta: -tile.houseCost }));
+    appendLog(nextState, createLogEntry(`روی ${tile.name.replace(/\n/g, ' ')} یک خانه ساخته شد.`, 'purchase', { playerId: player.playerId, moneyDelta: -tile.houseCost, moneyAmount: tile.houseCost, reason: 'ساخت خانه' }));
   }
 
   setTileState(nextState, tileIndex, tileState);
@@ -518,15 +693,22 @@ export const executeTrade = (state, trade) => {
   });
 
   const detailParts = [];
-  if (offerCash) detailParts.push(`${offerCash}$ پرداخت کرد`);
-  if (requestCash) detailParts.push(`${requestCash}$ گرفت`);
+  if (offerCash) {
+    detailParts.push(`${offerCash}$ داد`);
+    appendLog(nextState, createPlayerPaymentLog(active.playerId, target.playerId, offerCash, 'معامله'));
+  }
+  if (requestCash) {
+    detailParts.push(`${requestCash}$ گرفت`);
+    appendLog(nextState, createPlayerPaymentLog(target.playerId, active.playerId, requestCash, 'معامله'));
+  }
   if (offerPropertyIds.length) detailParts.push(`${offerPropertyIds.length} ملک داد`);
   if (requestPropertyIds.length) detailParts.push(`${requestPropertyIds.length} ملک گرفت`);
 
   appendLog(
     nextState,
-    createLogEntry(`بازیکن ${active.playerId} با بازیکن ${target.playerId} معامله کرد${detailParts.length ? ` و ${detailParts.join(' • ')}` : ''}.`, 'info', {
+    createLogEntry(`بازیکن ${active.playerId} با بازیکن ${target.playerId} معامله را نهایی کرد${detailParts.length ? ` و ${detailParts.join(' • ')}` : ''}.`, 'trade', {
       playerId: active.playerId,
+      targetPlayerId: target.playerId,
       moneyDelta: requestCash - offerCash,
     }),
   );
@@ -553,6 +735,22 @@ export const getPlayerAssets = (state, playerId) =>
 export const hydrateSavedState = (savedState) => {
   if (!savedState || typeof savedState !== 'object') return null;
   if (!Array.isArray(savedState.players) || typeof savedState.playerCount !== 'number') return null;
+
+  let normalizedPending = savedState.pending || null;
+  if (normalizedPending?.type === 'auction') {
+    const leader = getAuctionLeader(normalizedPending, savedState.players || []);
+    normalizedPending = {
+      ...normalizedPending,
+      currentBid: leader.currentBid,
+      highestBidderId: leader.highestBidderId,
+      openingBid: normalizedPending.openingBid || AUCTION_OPENING_BID,
+      durationMs: normalizedPending.durationMs || AUCTION_DURATION_MS,
+      endsAt: normalizedPending.endsAt || (Date.now() + (normalizedPending.durationMs || AUCTION_DURATION_MS)),
+      bidHistory: Array.isArray(normalizedPending.bidHistory) ? normalizedPending.bidHistory : [],
+      withdrawnPlayerIds: Array.isArray(normalizedPending.withdrawnPlayerIds) ? normalizedPending.withdrawnPlayerIds : [],
+      eligiblePlayerIds: Array.isArray(normalizedPending.eligiblePlayerIds) ? normalizedPending.eligiblePlayerIds : [],
+    };
+  }
   return {
     ...savedState,
     phase: savedState.phase || 'awaitRoll',
@@ -560,8 +758,12 @@ export const hydrateSavedState = (savedState) => {
     log: Array.isArray(savedState.log) ? savedState.log.map((entry) => ({
       ...entry,
       playerId: typeof entry.playerId === 'number' ? entry.playerId : inferPlayerId(entry.text || ''),
+      targetPlayerId: typeof entry.targetPlayerId === 'number' ? entry.targetPlayerId : null,
       moneyDelta: typeof entry.moneyDelta === 'number' ? entry.moneyDelta : null,
+      moneyAmount: typeof entry.moneyAmount === 'number' ? entry.moneyAmount : (typeof entry.moneyDelta === 'number' ? Math.abs(entry.moneyDelta) : null),
+      reason: entry.reason || null,
     })) : [],
+    pending: normalizedPending,
     players: savedState.players.map((player) => ({
       ...player,
       theme: getTokenTheme(player.tokenId),
