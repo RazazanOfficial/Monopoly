@@ -435,28 +435,13 @@ const CenterDeck = forwardRef(function CenterDeck({ type }, ref) {
       };
 
   return (
-    <div ref={ref} className={`relative h-[24%] w-[30%] min-h-[106px] min-w-[124px] ${palette.woodShadow}`}>
+    <div ref={ref} className={`relative h-[24%] w-[30%] min-h-[106px] min-w-[124px] rounded-[26px] ${palette.woodShadow}`}>
       <div className="absolute inset-0 rounded-[26px] border-[3px] border-[#5f3b20] bg-[linear-gradient(135deg,#8c6239_0%,#71492b_42%,#9a6b45_100%)]" />
-      <div className="absolute inset-[8px] rounded-[20px] border-2 border-[#4b2e18] bg-[linear-gradient(180deg,rgba(46,28,16,0.24),rgba(28,18,10,0.08))]" />
-
-      {[0, 1, 2].map((index) => (
-        <div
-          key={index}
-          className={`absolute left-1/2 top-1/2 h-[68%] w-[66%] rounded-[18px] border-2 bg-gradient-to-br ${palette.card}`}
-          style={{
-            transform: `translate(-50%, -50%) translate(${index * 6}px, ${index * 3}px) rotate(${index === 0 ? -8 : index === 1 ? -2 : 5}deg)`,
-            opacity: index === 2 ? 1 : 0.72,
-            boxShadow: '0 6px 14px rgba(15,23,42,0.18)',
-          }}
-        />
-      ))}
-
-      <div className="absolute inset-0 flex items-center justify-center">
-        <div className={`relative z-10 flex h-[66%] w-[62%] flex-col items-center justify-center rounded-[18px] border-2 bg-gradient-to-br ${palette.card} text-center`}>
-          <div className="grid h-9 w-9 place-items-center rounded-2xl border border-black/10 bg-white/70 text-base shadow-sm"><Icon /></div>
-          <div className={`mt-2 rounded-full px-2.5 py-1 text-[10px] font-black ${palette.chip}`}>{isChance ? 'کارت شانس' : 'کارت صندوق'}</div>
-          <div className="mt-1 text-[clamp(9px,1.1cqmin,11px)] font-bold opacity-80">Deck Box</div>
-        </div>
+      <div className="absolute inset-[6px] rounded-[21px] border-2 border-[#4b2e18] bg-[linear-gradient(180deg,rgba(46,28,16,0.24),rgba(28,18,10,0.08))]" />
+      <div className={`absolute inset-[2px] flex flex-col items-center justify-center rounded-[24px] border-2 bg-gradient-to-br ${palette.card} text-center shadow-[inset_0_1px_0_rgba(255,255,255,0.45)]`}>
+        <div className="grid h-9 w-9 place-items-center rounded-2xl border border-black/10 bg-white/70 text-base shadow-sm"><Icon /></div>
+        <div className={`mt-2 rounded-full px-2.5 py-1 text-[10px] font-black ${palette.chip}`}>{isChance ? 'کارت شانس' : 'کارت صندوق'}</div>
+        <div className="mt-1 text-[clamp(9px,1.1cqmin,11px)] font-bold opacity-80">Deck Box</div>
       </div>
     </div>
   );
