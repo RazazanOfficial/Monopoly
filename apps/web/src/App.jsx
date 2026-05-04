@@ -383,7 +383,7 @@ function AuctionModal({ pendingAuction, players, nowMs, onBid, onWithdraw }) {
               const numericBid = Number(suggested) || 0;
               const insufficient = numericBid > player.money || player.money < minimumBid;
               return (
-                <div key={player.playerId} className="rounded-[24px] border border-[#d2b08d] p-4 shadow-[0_12px_28px_rgba(95,67,43,0.14)]" style={{ background: 'linear-gradient(145deg,#fcf6ed 0%,#f1dfc6 100%)', color: '#5a3d2b' }}>
+                <div key={player.playerId} className={`rounded-[24px] border p-4 shadow-[0_12px_28px_rgba(95,67,43,0.14)] ${withdrawn ? 'border-[#d9a39d]' : 'border-[#d2b08d]'}`} style={{ background: withdrawn ? 'repeating-linear-gradient(135deg, rgba(255,255,255,0.54) 0px, rgba(255,255,255,0.54) 10px, rgba(241,196,190,0.62) 10px, rgba(241,196,190,0.62) 20px), linear-gradient(145deg,#fff7f3 0%,#efd2cc 100%)' : 'linear-gradient(145deg,#fcf6ed 0%,#f1dfc6 100%)', color: '#5a3d2b' }}>
                   <div className="flex items-center justify-between gap-3">
                     <div>
                       <div className="text-sm font-black">بازیکن {player.playerId}</div>
@@ -910,8 +910,8 @@ export default function App() {
     setIsDiceRolling(true);
     playDiceRollSound();
     const dice = [Math.floor(Math.random() * 6) + 1, Math.floor(Math.random() * 6) + 1];
-    const settleDelay = prefersReducedMotion ? 40 : (viewport.width < 640 ? 1320 : 1420);
-    const postSettlePause = prefersReducedMotion ? 0 : 220;
+    const settleDelay = prefersReducedMotion ? 40 : (viewport.width < 640 ? 1260 : 1320);
+    const postSettlePause = prefersReducedMotion ? 0 : 1060;
     const timerId = window.setTimeout(() => {
       setDiceValues(dice);
       setIsDiceRolling(false);
@@ -1162,28 +1162,27 @@ export default function App() {
                 })}
               </div>
 
-              {activePlayer.inJail && gameState.phase === 'awaitRoll' ? (
-                <div className="absolute bottom-[calc(8%+170px)] left-1/2 z-20 w-[min(58%,340px)] -translate-x-1/2 rounded-[26px] border border-[#c8b38c] bg-[linear-gradient(180deg,#dcebcf_0%,#c8ddb7_100%)] px-4 py-4 text-[#4e693b] shadow-[0_18px_42px_rgba(95,67,43,0.16)]">
-                  <div className="relative overflow-hidden rounded-[20px] border border-[#a9c295] bg-[linear-gradient(180deg,#ecf5e1_0%,#dcebcf_100%)] px-4 py-3">
-                    <div className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-[54px] text-[#6e8f63]/12"><FaMoneyBillWave /></div>
-                    <div className="relative pr-1">
-                      <div className="text-sm font-black">آزادی از زندان با 50$</div>
-                      <div className="mt-1 text-[11px] font-bold text-[#6d845c]">یا همین نوبت برای جفت آوردن تاس تلاش کن. {jailAttemptsRemaining > 0 ? `${jailAttemptsRemaining} تلاش تا آزادی رایگان باقی مانده است.` : 'اگر این نوبت هم جفت نیاوری، نوبت بعد رایگان آزاد می‌شوی.'}</div>
-                      <button
-                        type="button"
-                        onClick={handlePayJailBail}
-                        disabled={activePlayer.money < JAIL_BAIL_AMOUNT || actionDisabled}
-                        className={`mt-3 inline-flex items-center gap-2 rounded-2xl border px-3 py-2 text-xs font-black transition ${activePlayer.money < JAIL_BAIL_AMOUNT || actionDisabled ? 'cursor-not-allowed border-[#cad8bc] bg-white/35 text-[#92a483]' : 'border-[#9eb88a] bg-[linear-gradient(180deg,#fdfef9_0%,#eef5e4_100%)] text-[#466236] active:scale-[0.98]'}`}
-                      >
-                        <FaMoneyBillWave />
-                        پرداخت 50$ و آزادی
-                      </button>
+              <div className="absolute bottom-[8%] left-1/2 z-20 flex w-[min(56%,330px)] -translate-x-1/2 flex-col items-center rounded-[28px] border border-[#cfae8b] bg-[linear-gradient(180deg,#fbf4ea_0%,#edd8bc_100%)] px-4 py-4 shadow-[0_20px_50px_rgba(95,67,43,0.18)] backdrop-blur-xl md:px-5">
+                {activePlayer.inJail && gameState.phase === 'awaitRoll' ? (
+                  <div className="mb-3 w-full rounded-[22px] border border-[#b8cda5] bg-[linear-gradient(180deg,#eef6e5_0%,#dcebcf_100%)] p-3 text-[#4e693b]">
+                    <div className="relative overflow-hidden rounded-[18px] border border-[#a9c295] bg-white/38 px-3 py-3">
+                      <div className="pointer-events-none absolute -left-1 top-1/2 -translate-y-1/2 text-[64px] text-[#6e8f63]/[0.07]"><FaMoneyBillWave /></div>
+                      <div className="relative">
+                        <div className="text-xs font-black">آزادی از زندان با 50$</div>
+                        <div className="mt-1 text-[10.5px] font-bold leading-5 text-[#6d845c]">یا برای جفت آوردن تاس تلاش کن. {jailAttemptsRemaining > 0 ? `${jailAttemptsRemaining} تلاش تا آزادی رایگان باقی مانده است.` : 'اگر این نوبت هم جفت نیاوری، نوبت بعد رایگان آزاد می‌شوی.'}</div>
+                        <button
+                          type="button"
+                          onClick={handlePayJailBail}
+                          disabled={activePlayer.money < JAIL_BAIL_AMOUNT || actionDisabled}
+                          className={`mt-2 inline-flex items-center gap-2 rounded-2xl border px-3 py-2 text-[11px] font-black transition ${activePlayer.money < JAIL_BAIL_AMOUNT || actionDisabled ? 'cursor-not-allowed border-[#cad8bc] bg-white/35 text-[#92a483]' : 'border-[#9eb88a] bg-[linear-gradient(180deg,#fdfef9_0%,#eef5e4_100%)] text-[#466236] active:scale-[0.98]'}`}
+                        >
+                          <FaMoneyBillWave className="opacity-75" />
+                          پرداخت 50$ و آزادی
+                        </button>
+                      </div>
                     </div>
                   </div>
-                </div>
-              ) : null}
-
-              <div className="absolute bottom-[8%] left-1/2 z-20 flex w-[min(52%,310px)] -translate-x-1/2 flex-col items-center rounded-[28px] border border-[#cfae8b] bg-[linear-gradient(180deg,#fbf4ea_0%,#edd8bc_100%)] px-4 py-4 shadow-[0_20px_50px_rgba(95,67,43,0.18)] backdrop-blur-xl md:px-5">
+                ) : null}
                 <div className="mt-2 flex items-center gap-6 md:gap-8">
                   <Dice3D value={diceValues[0]} rolling={isDiceRolling} size={viewport.width < 640 ? 50 : 66} />
                   <Dice3D value={diceValues[1]} rolling={isDiceRolling} size={viewport.width < 640 ? 50 : 66} />

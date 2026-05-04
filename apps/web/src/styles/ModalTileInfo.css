@@ -437,29 +437,39 @@
   gap: 10px;
   min-height: 56px;
   border-radius: 18px;
-  border: 1px solid rgba(15, 23, 42, 0.16);
+  border: 2px solid rgba(155, 115, 80, 0.42);
   padding: 12px 14px;
   font-size: 0.96rem;
   font-weight: 900;
-  box-shadow: 0 12px 22px rgba(15, 23, 42, 0.18), inset 0 1px 0 rgba(255,255,255,0.22);
-  transition: transform 0.18s ease, filter 0.18s ease, box-shadow 0.18s ease;
+  box-shadow: 0 8px 18px rgba(95, 67, 43, 0.10), inset 0 1px 0 rgba(255,255,255,0.34);
+  transition: transform 0.16s ease, filter 0.16s ease, box-shadow 0.16s ease;
+}
+
+.tile-modal-action-btn::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: repeating-linear-gradient(135deg, rgba(255,255,255,0.18) 0 8px, rgba(255,255,255,0.05) 8px 16px);
+  pointer-events: none;
 }
 
 .tile-modal-action-btn:hover {
-  filter: brightness(1.03);
-  box-shadow: 0 16px 28px rgba(15, 23, 42, 0.22), inset 0 1px 0 rgba(255,255,255,0.28);
+  filter: brightness(1.015);
+  box-shadow: 0 10px 20px rgba(95, 67, 43, 0.13), inset 0 1px 0 rgba(255,255,255,0.38);
 }
 
 .tile-modal-action-btn:active {
-  transform: scale(0.985);
+  transform: scale(0.99);
 }
 
 .tile-modal-action-btn__watermark {
   position: absolute;
-  inset-inline-end: 10px;
-  bottom: -10px;
-  font-size: 2.3rem;
-  opacity: 0.14;
+  inset-inline-end: 8px;
+  bottom: -12px;
+  z-index: 0;
+  font-size: 2.45rem;
+  opacity: 0.08;
   pointer-events: none;
 }
 
@@ -468,6 +478,7 @@
   z-index: 1;
   font-size: 1.05rem;
   line-height: 1;
+  opacity: 0.72;
 }
 
 .tile-modal-action-btn__label {
@@ -476,18 +487,21 @@
 }
 
 .tile-modal-action-btn--success {
-  background: linear-gradient(180deg, #22c55e 0%, #15803d 100%);
-  color: #ffffff;
+  background: linear-gradient(180deg, #e5f2d8 0%, #c9dfb7 100%);
+  border-color: #9bb985;
+  color: #3f5f35;
 }
 
 .tile-modal-action-btn--neutral {
-  background: linear-gradient(180deg, #ef4444 0%, #b91c1c 100%);
-  color: #ffffff;
+  background: linear-gradient(180deg, #f4ded8 0%, #e9c6be 100%);
+  border-color: #d19a8f;
+  color: #75453d;
 }
 
 .tile-modal-action-btn--warning {
-  background: linear-gradient(180deg, #f59e0b 0%, #d97706 58%, #92400e 100%);
-  color: #fff7ed;
+  background: linear-gradient(180deg, #f5e7c7 0%, #e7cc98 100%);
+  border-color: #caa56b;
+  color: #72552b;
 }
 
 @media (max-width: 640px) {
