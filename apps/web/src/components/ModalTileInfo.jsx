@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { FaDollarSign } from "react-icons/fa6";
 import {
   FaTimes,
   FaHome,
@@ -275,6 +276,7 @@ export default function ModalTileInfo({ tile, isOpen, onClose, originRect, board
 
             {showPriceBox && (
               <div className="tile-modal-pricebox">
+                <span className="tile-modal-pricebox__watermark" aria-hidden="true"><FaDollarSign /></span>
                 <span className="tile-modal-pricebox__label">قیمت خرید</span>
                 <span className="tile-modal-pricebox__value">{formatMoney(tile?.price)}</span>
               </div>

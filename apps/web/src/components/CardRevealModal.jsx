@@ -4,19 +4,19 @@ import { FaGift, FaQuestion, FaXmark } from 'react-icons/fa6';
 const deckThemes = {
   chance: {
     label: 'کارت شانس',
-    accent: 'from-[#fff4cc] via-[#ffe89e] to-[#f8d36e]',
-    border: 'border-[#b7791f]',
-    chip: 'bg-[#facc15] text-[#5b3a00]',
-    shadow: '0 20px 54px rgba(120,53,15,0.24)',
-    icon: <FaQuestion className="text-[#9a5b13]" />,
+    accent: 'from-amber-100 via-yellow-50 to-orange-100',
+    border: 'border-amber-300/70',
+    chip: 'bg-amber-400 text-amber-950',
+    shadow: '0 26px 80px rgba(146,64,14,0.28)',
+    icon: <FaQuestion className="text-amber-700" />,
   },
   chest: {
     label: 'کارت صندوق',
-    accent: 'from-[#def5ff] via-[#b8eaff] to-[#7dd3fc]',
-    border: 'border-[#0369a1]',
-    chip: 'bg-[#38bdf8] text-[#083344]',
-    shadow: '0 20px 54px rgba(8,145,178,0.20)',
-    icon: <FaGift className="text-[#0c4a6e]" />,
+    accent: 'from-sky-100 via-cyan-50 to-blue-100',
+    border: 'border-sky-300/70',
+    chip: 'bg-sky-400 text-sky-950',
+    shadow: '0 26px 80px rgba(8,145,178,0.24)',
+    icon: <FaGift className="text-sky-700" />,
   },
 };
 
@@ -78,34 +78,34 @@ export default function CardRevealModal({ card, isOpen, onClose, originRect, boa
   };
 
   return (
-    <div className={`fixed inset-0 z-[2100] flex items-center justify-center bg-[#20140d]/55 px-4 transition ${isOpen ? 'opacity-100' : 'pointer-events-none opacity-0'}`} onClick={handleClose} dir="rtl">
+    <div className={`fixed inset-0 z-[2100] flex items-center justify-center bg-[#5a3d2b]/35 px-4 transition ${isOpen ? 'opacity-100' : 'pointer-events-none opacity-0'}`} onClick={handleClose} dir="rtl">
       <div className="fixed left-1/2 top-1/2" style={{ transform: 'translate(-50%, -50%)' }}>
         <div
-          className={`relative w-[min(92vw,420px)] rounded-[34px] border-[5px] border-[#6b4226] bg-[linear-gradient(135deg,#8a5b36_0%,#704527_42%,#9c6a43_100%)] p-[18px] shadow-[0_26px_80px_rgba(60,32,14,0.38)] transition duration-500 ${animate ? 'opacity-100' : 'opacity-0'}`}
-          style={{ transform: animate ? 'translate3d(0,0,0) scale(1) rotate(-1deg)' : `translate3d(${startOffset.x}px, ${startOffset.y}px, 0) scale(0.08) rotate(-14deg)`, filter: 'drop-shadow(0 18px 40px rgba(36,22,12,0.38))' }}
+          className={`relative w-[min(92vw,390px)] transition duration-500 ${animate ? 'opacity-100' : 'opacity-0'}`}
+          style={{ transform: animate ? 'translate3d(0,0,0) scale(1) rotate(-1.5deg)' : `translate3d(${startOffset.x}px, ${startOffset.y}px, 0) scale(0.08) rotate(-14deg)`, filter: 'drop-shadow(0 18px 46px rgba(95,67,43,0.22))' }}
           onClick={(event) => event.stopPropagation()}
         >
-          <div className="pointer-events-none absolute inset-[8px] rounded-[26px] border-[3px] border-[#4f301c] bg-[radial-gradient(circle_at_top_left,rgba(255,255,255,0.12),transparent_32%),linear-gradient(180deg,rgba(76,47,28,0.18),rgba(28,18,10,0.08))]" />
-          <div className={`relative overflow-hidden rounded-[26px] border-[3px] bg-gradient-to-br ${theme.accent} ${theme.border} p-5 text-[#342515]`} style={{ boxShadow: theme.shadow }}>
-            <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_left,rgba(255,255,255,0.84),transparent_36%),radial-gradient(circle_at_bottom_right,rgba(64,43,23,0.08),transparent_36%),repeating-linear-gradient(135deg,rgba(255,255,255,0.04)_0px,rgba(255,255,255,0.04)_8px,transparent_8px,transparent_16px)]" />
+          <div className="absolute inset-0 translate-x-5 translate-y-5 rounded-[28px] border border-[#8b613e]/30 bg-[#c79b71]/55" />
+          <div className="absolute inset-0 translate-x-2 translate-y-2 rounded-[28px] border border-[#8b613e]/25 bg-[#e5cfb1]/75" />
+          <div className={`relative overflow-hidden rounded-[30px] border bg-gradient-to-br ${theme.accent} ${theme.border} p-5 text-[#5a3d2b]`} style={{ boxShadow: theme.shadow }}>
+            <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_left,rgba(255,255,255,0.95),transparent_35%),radial-gradient(circle_at_bottom_right,rgba(95,67,43,0.10),transparent_32%)]" />
             <div className="relative z-10">
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-3">
-                  <div className="grid h-12 w-12 place-items-center rounded-2xl border border-black/10 bg-white/72 text-xl shadow-sm">{theme.icon}</div>
+                  <div className="grid h-12 w-12 place-items-center rounded-2xl border border-black/10 bg-white/70 text-xl shadow-sm">{theme.icon}</div>
                   <div>
                     <div className={`inline-flex rounded-full px-3 py-1 text-[11px] font-black ${theme.chip}`}>{theme.label}</div>
-                    <div className="mt-2 text-sm font-bold text-[#5b4634]">برای بازیکن {card.playerId}</div>
+                    <div className="mt-2 text-sm font-bold text-[#7a5a42]">برای بازیکن {card.playerId}</div>
                   </div>
                 </div>
-                <button type="button" onClick={handleClose} disabled={!canClose} className={`grid h-10 w-10 place-items-center rounded-2xl border border-black/10 bg-white/68 transition ${canClose ? 'active:scale-95' : 'cursor-not-allowed opacity-55'}`} aria-label="بستن کارت"><FaXmark /></button>
+                <button type="button" onClick={handleClose} disabled={!canClose} className={`grid h-10 w-10 place-items-center rounded-2xl border border-[#d4b390] bg-white/65 text-[#6b4c34] transition ${canClose ? 'active:scale-95' : 'cursor-not-allowed opacity-55'}`} aria-label="بستن کارت"><FaXmark /></button>
               </div>
-              <div className="mt-5 rounded-[24px] border border-black/10 bg-white/68 p-5 shadow-[inset_0_1px_0_rgba(255,255,255,0.35)]">
-                <div className="text-[13px] font-black tracking-[0.24em] text-[#7a6553]">DRAWN CARD</div>
-                <div className="mt-3 text-2xl font-black leading-9 text-[#2f241b]">{card.text}</div>
+              <div className="mt-5 rounded-[26px] border border-[#d7b695] bg-white/70 p-5 shadow-inner">
+                                <div className="text-2xl font-black leading-9 text-[#5a3d2b]">{card.text}</div>
               </div>
-              <div className="mt-4 flex items-center justify-between gap-3 text-xs font-bold text-[#5b4634]">
+              <div className="mt-4 flex items-center justify-between gap-3 text-xs font-bold text-[#7a5a42]">
                 <div>{canClose ? 'می‌توانی کارت را ببندی.' : `تا ${remainingSeconds} ثانیه دیگر باز می‌ماند.`}</div>
-                <div className="h-2 w-24 overflow-hidden rounded-full bg-black/10"><div className="h-full rounded-full bg-[#4f301c] transition-[width] duration-150" style={{ width: `${Math.min(100, Math.max(0, ((3000 - Math.max(0, lockedUntil - now)) / 3000) * 100))}%` }} /></div>
+                <div className="h-2 w-24 overflow-hidden rounded-full bg-[#dfcfb6]"><div className="h-full rounded-full bg-[#9b7b59] transition-[width] duration-150" style={{ width: `${Math.min(100, Math.max(0, ((3000 - Math.max(0, lockedUntil - now)) / 3000) * 100))}%` }} /></div>
               </div>
             </div>
           </div>

@@ -63,7 +63,7 @@ export default function BoardTile({ tile, index, playersOnTile = [], ownerPlayer
 
   return (
     <div
-      className={`relative bg-slate-400 shadow-md group cursor-pointer touch-manipulation select-none transform-gpu transition-[transform,filter] duration-150 ${isCorner ? 'rounded-2xl md:rounded-[1.75rem] pb-[4px] md:pb-[8px]' : 'rounded-xl md:rounded-2xl pb-[6px] md:pb-[10px]'}`}
+      className={`relative bg-[#d6bfab] shadow-[0_10px_18px_rgba(95,67,43,0.16)] group cursor-pointer touch-manipulation select-none transform-gpu transition-[transform,filter] duration-150 ${isCorner ? 'rounded-2xl md:rounded-[1.75rem] pb-[4px] md:pb-[8px]' : 'rounded-xl md:rounded-2xl pb-[6px] md:pb-[10px]'}`}
       data-tile-index={index}
       style={{
         gridColumn: col,
@@ -85,7 +85,7 @@ export default function BoardTile({ tile, index, playersOnTile = [], ownerPlayer
     >
       <div className={`flex h-full w-full flex-col items-center justify-center relative border-b-4 border-t-2 border-x-2 shadow-inner overflow-visible ${bg} ${text} ${border} ${isCorner ? 'rounded-2xl md:rounded-[1.75rem] px-[4px] md:px-[6px]' : 'rounded-xl md:rounded-2xl'}`}>
         {isOwnable ? (
-          <div className={`absolute left-0 right-0 top-0 z-10 flex h-[25%] items-center justify-center border-b-2 bg-black/10 ${border}`}>
+          <div className={`absolute left-0 right-0 top-0 z-10 flex h-[25%] items-center justify-center border-b-2 bg-white/28 ${border}`}>
             {ownerPlayer ? (
               <div className="flex max-w-[88%] flex-wrap items-center justify-center gap-[2px] md:gap-[4px]">
                 {ownershipIcons.map((IconComponent, iconIndex) => (

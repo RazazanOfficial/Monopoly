@@ -1,5 +1,5 @@
 import { forwardRef, useEffect, useMemo, useRef, useState } from 'react';
-import { FaBars, FaChevronDown, FaChevronUp, FaCoins, FaGift, FaHandshake, FaHouse, FaQuestion, FaRectangleList, FaRotateRight, FaUsers, FaXmark } from 'react-icons/fa6';
+import { FaBars, FaChevronDown, FaChevronUp, FaCoins, FaGift, FaHandshake, FaHouse, FaMoneyBillWave, FaQuestion, FaRectangleList, FaRotateRight, FaUsers, FaXmark } from 'react-icons/fa6';
 import { boardData, formatMoney, getTilePosition } from './components/constants';
 import BoardTile from './components/BoardTile';
 import CardRevealModal from './components/CardRevealModal';
@@ -20,6 +20,8 @@ const SOUND_FILES = {
   moneyLoss: '/sounds/money-loss.mp3',
   jailHit: '/sounds/jail-hit.mp3',
 };
+
+const JAIL_BAIL_AMOUNT = 50;
 
 const getInitialState = () => {
   if (typeof window === 'undefined') return createInitialGameState({ playerCount: 4 });
@@ -94,19 +96,33 @@ const hexToRgba = (hex, alpha) => {
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 };
 
+const CLASSIC_UI = {
+  ink: '#5a3d2b',
+  inkSoft: '#8b6b51',
+  panelBorder: '#c39a73',
+  panel: 'linear-gradient(180deg,#fbf4ea 0%,#f0ddc4 100%)',
+  panelSoft: 'linear-gradient(180deg,#fdf8f1 0%,#f3e5d3 100%)',
+  panelRich: 'linear-gradient(180deg,#f4e7d3 0%,#e7cfb0 100%)',
+  green: 'linear-gradient(180deg,#cfe5bf 0%,#a8cf98 100%)',
+  greenText: '#365235',
+  blue: 'linear-gradient(180deg,#dfeef4 0%,#c7dce8 100%)',
+  rose: 'linear-gradient(180deg,#f3dfd8 0%,#e9c4bc 100%)',
+  amber: 'linear-gradient(180deg,#f5e8c7 0%,#e9d09f 100%)',
+  wood: 'linear-gradient(180deg,#c69a70 0%,#ab7d56 100%)',
+};
 
 const LOG_TONE_STYLES = {
-  payment: { background: 'linear-gradient(180deg,#7f1d1d 0%,#450a0a 100%)', borderColor: 'rgba(248,113,113,0.55)', color: '#ffffff', useDarkText: false },
-  purchase: { background: 'linear-gradient(180deg,#065f46 0%,#022c22 100%)', borderColor: 'rgba(52,211,153,0.55)', color: '#ffffff', useDarkText: false },
-  success: { background: 'linear-gradient(180deg,#166534 0%,#052e16 100%)', borderColor: 'rgba(74,222,128,0.55)', color: '#ffffff', useDarkText: false },
-  warning: { background: 'linear-gradient(180deg,#b45309 0%,#78350f 100%)', borderColor: 'rgba(251,191,36,0.5)', color: '#ffffff', useDarkText: false },
-  jail: { background: 'linear-gradient(180deg,#92400e 0%,#78350f 100%)', borderColor: 'rgba(251,191,36,0.42)', color: '#ffffff', useDarkText: false },
-  notice: { background: 'linear-gradient(180deg,#334155 0%,#0f172a 100%)', borderColor: 'rgba(148,163,184,0.4)', color: '#ffffff', useDarkText: false },
-  neutral: { background: 'linear-gradient(180deg,#334155 0%,#0f172a 100%)', borderColor: 'rgba(148,163,184,0.4)', color: '#ffffff', useDarkText: false },
-  info: { background: 'linear-gradient(180deg,#334155 0%,#0f172a 100%)', borderColor: 'rgba(148,163,184,0.4)', color: '#ffffff', useDarkText: false },
-  auction: { background: 'linear-gradient(180deg,#581c87 0%,#2e1065 100%)', borderColor: 'rgba(216,180,254,0.45)', color: '#ffffff', useDarkText: false },
-  trade: { background: 'linear-gradient(180deg,#0f766e 0%,#134e4a 100%)', borderColor: 'rgba(94,234,212,0.45)', color: '#ffffff', useDarkText: false },
-  danger: { background: 'linear-gradient(180deg,#9f1239 0%,#500724 100%)', borderColor: 'rgba(251,113,133,0.45)', color: '#ffffff', useDarkText: false },
+  payment: { background: 'linear-gradient(180deg,#f3dfd8 0%,#e7c0b5 100%)', borderColor: 'rgba(186,108,87,0.45)', color: '#5a2f20', useDarkText: true },
+  purchase: { background: 'linear-gradient(180deg,#dce9cf 0%,#bfd7ae 100%)', borderColor: 'rgba(94,135,74,0.4)', color: '#38512c', useDarkText: true },
+  success: { background: 'linear-gradient(180deg,#ddeccf 0%,#c3d9aa 100%)', borderColor: 'rgba(90,130,70,0.42)', color: '#38512c', useDarkText: true },
+  warning: { background: 'linear-gradient(180deg,#f5e8c7 0%,#e7d2a5 100%)', borderColor: 'rgba(177,133,63,0.45)', color: '#6f5327', useDarkText: true },
+  jail: { background: 'linear-gradient(180deg,#eedfcb 0%,#e2c59e 100%)', borderColor: 'rgba(167,119,64,0.45)', color: '#6a461d', useDarkText: true },
+  notice: { background: 'linear-gradient(180deg,#efe4d6 0%,#e3ceb8 100%)', borderColor: 'rgba(145,111,83,0.36)', color: '#5a3d2b', useDarkText: true },
+  neutral: { background: 'linear-gradient(180deg,#efe4d6 0%,#e3ceb8 100%)', borderColor: 'rgba(145,111,83,0.36)', color: '#5a3d2b', useDarkText: true },
+  info: { background: 'linear-gradient(180deg,#e3edf2 0%,#cadbe2 100%)', borderColor: 'rgba(99,128,144,0.34)', color: '#4b6470', useDarkText: true },
+  auction: { background: 'linear-gradient(180deg,#ebe0ef 0%,#dac5e4 100%)', borderColor: 'rgba(125,98,149,0.34)', color: '#5d456d', useDarkText: true },
+  trade: { background: 'linear-gradient(180deg,#deebe5 0%,#c5ddd4 100%)', borderColor: 'rgba(88,132,120,0.34)', color: '#44675d', useDarkText: true },
+  danger: { background: 'linear-gradient(180deg,#f2dedd 0%,#e3bebd 100%)', borderColor: 'rgba(169,93,90,0.34)', color: '#6e3a39', useDarkText: true },
 };
 
 const getLogToneStyle = (tone) => LOG_TONE_STYLES[tone] || LOG_TONE_STYLES.neutral;
@@ -116,13 +132,13 @@ function IconButton({ icon, label, isActive, onClick, badge }) {
     <button
       type="button"
       onClick={onClick}
-      className={`group relative flex h-12 w-12 items-center justify-center rounded-2xl border shadow-[0_10px_24px_rgba(2,6,23,0.4)] backdrop-blur-md transition active:scale-95 ${isActive ? 'border-cyan-300/60 bg-cyan-300/20 text-cyan-100' : 'border-white/10 bg-slate-950/50 text-white/85'}`}
+      className={`group relative flex h-12 w-12 items-center justify-center rounded-2xl border shadow-[0_12px_24px_rgba(95,67,43,0.18)] transition active:scale-95 ${isActive ? 'border-[#b58c64] bg-[linear-gradient(180deg,#f5e8d4_0%,#e7caa7_100%)] text-[#5a3d2b]' : 'border-[#cfb08f] bg-[linear-gradient(180deg,#fbf6ee_0%,#f0dec5_100%)] text-[#75543b]'}`}
       aria-label={label}
       title={label}
     >
       <span className="text-lg">{icon}</span>
       {badge ? <span className="absolute -right-1 -top-1 min-w-5 rounded-full bg-rose-500 px-1 text-[10px] font-black text-white">{badge}</span> : null}
-      <span className="pointer-events-none absolute right-[calc(100%+10px)] whitespace-nowrap rounded-xl border border-white/10 bg-slate-950/85 px-2 py-1 text-[11px] font-bold text-white opacity-0 transition group-hover:opacity-100 max-md:hidden">{label}</span>
+      <span className="pointer-events-none absolute right-[calc(100%+10px)] whitespace-nowrap rounded-xl border border-[#cfb08f] bg-[linear-gradient(180deg,#fdf8f1_0%,#f2e1cb_100%)] px-2 py-1 text-[11px] font-bold text-[#6d503a] opacity-0 shadow-[0_8px_18px_rgba(95,67,43,0.12)] transition group-hover:opacity-100 max-md:hidden">{label}</span>
     </button>
   );
 }
@@ -132,19 +148,19 @@ function DrawerPanel({ title, open, onClose, children, position = 'left' }) {
   const translateClass = position === 'left' ? (open ? 'translate-x-0 opacity-100' : '-translate-x-[110%] opacity-0') : (open ? 'translate-x-0 opacity-100' : 'translate-x-[110%] opacity-0');
   return (
     <div className={`pointer-events-none absolute top-[calc(env(safe-area-inset-top)+64px)] z-40 h-[min(72vh,680px)] w-[min(92vw,360px)] ${sideClass} ${translateClass} transition duration-300 ease-out`}>
-      <div className="pointer-events-auto flex h-full flex-col overflow-hidden rounded-[28px] border border-slate-700 bg-[linear-gradient(180deg,#0e1827_0%,#0a1220_52%,#09111d_100%)] shadow-[0_26px_90px_rgba(2,6,23,0.66)] bg-slate-800">
-        <div className="flex items-center justify-between gap-3 border-b border-slate-700/90b bg-slate-800 px-4 py-3" dir="rtl">
-          <div className="text-sm font-black text-white">{title}</div>
-          <button type="button" onClick={onClose} className="flex h-9 w-9 items-center justify-center rounded-xl border-2 border-slate-400 bg-slate-900 text-white transition active:scale-95" aria-label="بستن پنل"><FaXmark /></button>
+      <div className="pointer-events-auto flex h-full flex-col overflow-hidden rounded-[28px] border border-[#c39a73] bg-[linear-gradient(180deg,#fbf4ea_0%,#f2e2cd_52%,#ead0b1_100%)] shadow-[0_26px_70px_rgba(95,67,43,0.22)]">
+        <div className="flex items-center justify-between gap-3 border-b border-[#d4b390] bg-[linear-gradient(180deg,#f7ecdc_0%,#efdbc1_100%)] px-4 py-3" dir="rtl">
+          <div className="text-sm font-black text-[#5a3d2b]">{title}</div>
+          <button type="button" onClick={onClose} className="flex h-9 w-9 items-center justify-center rounded-xl border-2 border-[#caa27b] bg-[linear-gradient(180deg,#fcf7ef_0%,#f1dfc7_100%)] text-[#6b4c34] transition active:scale-95" aria-label="بستن پنل"><FaXmark /></button>
         </div>
-        <div className="min-h-0 flex-1 overflow-auto bg-slate-800 p-4 no-scrollbar">{children}</div>
+        <div className="min-h-0 flex-1 overflow-auto bg-[linear-gradient(180deg,#fcf8f0_0%,#f2e4d2_100%)] p-4 no-scrollbar">{children}</div>
       </div>
     </div>
   );
 }
 
 function MoneyText({ amount }) {
-  const colorClass = amount >= 0 ? 'text-emerald-300' : 'text-rose-300';
+  const colorClass = amount >= 0 ? 'text-emerald-800' : 'text-rose-800';
   return <span className={`font-black ${colorClass}`}>{formatMoney(amount)}</span>;
 }
 
@@ -154,22 +170,22 @@ function PlayerSummaryCard({ player, isCurrent = false }) {
   return (
     <div
       dir="rtl"
-      className="rounded-[22px] border p-3 shadow-[0_10px_30px_rgba(2,6,23,0.24)]"
+      className="rounded-[22px] border p-3 shadow-[0_10px_24px_rgba(95,67,43,0.14)]"
       style={{
-        background: `linear-gradient(145deg, ${theme.strong} 0%, ${theme.bg} 58%, ${theme.accent} 100%)`,
-        borderColor: isCurrent ? hexToRgba(theme.bg, 0.95) : hexToRgba(theme.bg, 0.72),
-        color: textColor,
+        background: isCurrent ? 'linear-gradient(145deg,#f6ead6 0%,#ecd3b2 100%)' : 'linear-gradient(145deg,#fcf6ed 0%,#f1dfc6 100%)',
+        borderColor: isCurrent ? hexToRgba(theme.bg, 0.42) : '#d5b28e',
+        color: '#5a3d2b',
       }}
     >
       <div className="flex items-center gap-3">
-        <img src={player.img} alt={player.name} className="h-12 w-12 rounded-2xl border border-white/65 object-cover shadow-md" />
+        <img src={player.img} alt={player.name} className="h-12 w-12 rounded-2xl border-2 object-cover shadow-md" style={{ borderColor: hexToRgba(theme.bg, 0.55) }} />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2 text-sm font-black">
             <span>بازیکن {player.playerId}</span>
-            {player.bankrupt ? <span className="rounded-full bg-black/25 px-2 py-0.5 text-[10px]">ورشکسته</span> : null}
-            {player.inJail ? <span className="rounded-full bg-black/25 px-2 py-0.5 text-[10px]">زندان</span> : null}
+            {player.bankrupt ? <span className="rounded-full bg-[#d8b2a9]/70 px-2 py-0.5 text-[10px] text-[#70423b]">ورشکسته</span> : null}
+            {player.inJail ? <span className="rounded-full bg-[#ead8b2]/80 px-2 py-0.5 text-[10px] text-[#7a5a2a]">زندان</span> : null}
           </div>
-          <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] font-bold" style={{ color: hexToRgba(textColor === '#ffffff' ? '#ffffff' : '#0f172a', 0.84) }}>
+          <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] font-bold" style={{ color: '#8b6b51' }}>
             <MoneyText amount={player.money} /><span>•</span><span>{player.propertyIds.length} ملک</span><span>•</span><span>خانه {player.position}</span>
           </div>
         </div>
@@ -197,38 +213,38 @@ function AssetsAccordion({ players, getAssetsForPlayer, onBuild, activePlayerId 
         const assets = getAssetsForPlayer(player.playerId);
         const isOpen = openIds.includes(player.playerId);
         return (
-          <div key={player.playerId} className="overflow-hidden rounded-[24px] border border-slate-700 bg-[#0b1422]">
+          <div key={player.playerId} className="overflow-hidden rounded-[24px] border border-[#d2b18d] bg-[linear-gradient(180deg,#fcf7ef_0%,#f0dfc7_100%)] shadow-[0_8px_22px_rgba(95,67,43,0.12)]">
             <button
               type="button"
               onClick={() => toggleOpen(player.playerId)}
               className="flex w-full items-center justify-between gap-3 px-4 py-3 text-right"
-              style={{ background: `linear-gradient(140deg, ${theme.strong} 0%, ${theme.bg} 100%)`, color: textColor }}
+              style={{ background: 'linear-gradient(140deg,#f6ead8 0%,#e8ccaa 100%)', color: '#5a3d2b' }}
             >
               <div className="min-w-0 flex-1">
                 <div className="text-sm font-black">بازیکن {player.playerId}</div>
                 <div className="mt-1 text-xs font-bold opacity-90">{assets.length} دارایی</div>
               </div>
               <div className="flex items-center gap-3">
-                <div className={`text-sm font-black ${player.money >= 0 ? 'text-emerald-300' : 'text-rose-300'}`}>{formatMoney(player.money)}</div>
+                <div className={`text-sm font-black ${player.money >= 0 ? 'text-emerald-800' : 'text-rose-800'}`}>{formatMoney(player.money)}</div>
                 {isOpen ? <FaChevronUp /> : <FaChevronDown />}
               </div>
             </button>
             {isOpen ? (
-              <div className="space-y-3 bg-[linear-gradient(180deg,#0b1422_0%,#08111d_100%)] p-3">
-                {assets.length === 0 ? <div className="rounded-[20px] border border-dashed border-slate-600 bg-slate-900 p-4 text-sm text-slate-300">هنوز ملکی ثبت نشده است.</div> : assets.map((asset) => (
-                  <div key={asset.tileIndex} className="rounded-[20px] border border-slate-700 bg-slate-900 p-3">
+              <div className="space-y-3 bg-[linear-gradient(180deg,#fdf9f1_0%,#f3e5d2_100%)] p-3">
+                {assets.length === 0 ? <div className="rounded-[20px] border border-dashed border-[#ceb08f] bg-white/45 p-4 text-sm text-[#8b6b51]">هنوز ملکی ثبت نشده است.</div> : assets.map((asset) => (
+                  <div key={asset.tileIndex} className="rounded-[20px] border border-[#d6b795] bg-[linear-gradient(180deg,#fffdf8_0%,#f5eadb_100%)] p-3">
                     <div className="flex items-start justify-between gap-3">
                       <div>
-                        <div className="whitespace-pre-line text-sm font-black text-white">{asset.name}</div>
-                        <div className="mt-1 text-xs text-slate-300">اجاره: {formatMoney(asset.currentRent)} • ساخت: {formatMoney(asset.houseCost)}</div>
-                        <div className="mt-1 text-xs text-slate-400">{asset.hotel ? 'هتل ساخته شده' : `${asset.houses} خانه`}</div>
+                        <div className="whitespace-pre-line text-sm font-black text-[#5a3d2b]">{asset.name}</div>
+                        <div className="mt-1 text-xs text-[#7e624c]">اجاره: {formatMoney(asset.currentRent)} • ساخت: {formatMoney(asset.houseCost)}</div>
+                        <div className="mt-1 text-xs text-[#9a7b62]">{asset.hotel ? 'هتل ساخته شده' : `${asset.houses} خانه`}</div>
                       </div>
                       {asset.type === 'property' ? (
                         <button
                           type="button"
                           onClick={() => onBuild(asset.tileIndex, player.playerId)}
                           disabled={!asset.canBuild || player.playerId !== activePlayerId}
-                          className={`rounded-2xl px-3 py-2 text-xs font-black transition ${asset.canBuild ? 'bg-emerald-400 text-slate-950 active:scale-[0.98]' : 'cursor-not-allowed bg-slate-800 text-slate-500'}`}
+                          className={`rounded-2xl px-3 py-2 text-xs font-black transition ${asset.canBuild ? 'bg-[linear-gradient(180deg,#d4e7c8_0%,#aacd9f_100%)] text-[#365235] active:scale-[0.98]' : 'cursor-not-allowed bg-[#e8dccb] text-[#a08873]'}`}
                         >
                           ساخت
                         </button>
@@ -335,16 +351,16 @@ function AuctionModal({ pendingAuction, players, nowMs, onBid, onWithdraw }) {
   const eligiblePlayers = players.filter((player) => pendingAuction.eligiblePlayerIds.includes(player.playerId));
 
   return (
-    <div className="fixed inset-0 z-[2300] flex items-center justify-center bg-slate-950/70 px-4" dir="rtl">
-      <div className="w-[min(96vw,860px)] overflow-hidden rounded-[34px] border border-slate-700 bg-[linear-gradient(180deg,#101927_0%,#0b1320_100%)] shadow-[0_26px_80px_rgba(2,6,23,0.72)]">
-        <div className={`border-b-4 px-5 py-4 ${tile.style?.stripe || 'bg-slate-700'} ${tile.style?.text || 'text-slate-900'} ${tile.style?.border || 'border-slate-900'}`}>
+    <div className="fixed inset-0 z-[2300] flex items-center justify-center bg-[#5a3d2b]/35 px-4" dir="rtl">
+      <div className="w-[min(96vw,860px)] overflow-hidden rounded-[34px] border border-[#c59b74] bg-[linear-gradient(180deg,#fbf4ea_0%,#f0ddc5_100%)] shadow-[0_26px_70px_rgba(95,67,43,0.24)]">
+        <div className={`border-b-4 px-5 py-4 ${tile.style?.stripe || 'bg-[#e7cfb0]'} ${tile.style?.text || 'text-[#5a3d2b]'} ${tile.style?.border || 'border-[#9b7350]'}`}>
           <div className="flex items-center justify-between gap-4 max-md:flex-col max-md:items-start">
             <div>
               <div className="text-xs font-black opacity-80">مزایده عمومی</div>
               <div className="mt-1 whitespace-pre-line text-[28px] leading-none font-black">{tile.name}</div>
               <div className="mt-2 text-sm font-bold opacity-85">شروع از {formatMoney(pendingAuction.openingBid)} • هر پیشنهاد تازه، تایمر را دوباره روی {Math.round((pendingAuction.durationMs || 12000) / 1000)} ثانیه می‌گذارد.</div>
             </div>
-            <div className="rounded-[22px] border border-black/15 bg-white/70 px-4 py-3 text-center text-slate-950">
+            <div className="rounded-[22px] border border-black/10 bg-white/55 px-4 py-3 text-center text-[#5a3d2b]">
               <div className="text-[11px] font-black opacity-70">زمان باقی‌مانده</div>
               <div className="mt-1 text-[28px] font-black leading-none">{secondsLeft}</div>
             </div>
@@ -352,10 +368,10 @@ function AuctionModal({ pendingAuction, players, nowMs, onBid, onWithdraw }) {
         </div>
 
         <div className="space-y-4 p-5">
-          <div className="rounded-[22px] border border-slate-700 bg-slate-900/80 p-4 text-sm leading-7 text-slate-200">
-            <div>کمترین پیشنهاد فعلی: <span className="font-black text-amber-300">{formatMoney(minimumBid)}</span></div>
-            <div>پیشنهاد برتر: {pendingAuction.highestBidderId ? <span className="font-black text-emerald-300">بازیکن {pendingAuction.highestBidderId} با {formatMoney(pendingAuction.currentBid)}</span> : <span className="font-black text-white">هنوز پیشنهادی ثبت نشده است</span>}</div>
-            <div className="mt-1 text-xs text-slate-400">هر بازیکن می‌تواند پیشنهاد جدید بدهد یا عقب‌نشینی کند. پیشنهاد پایین‌تر از قیمت فعلی پذیرفته نمی‌شود.</div>
+          <div className="rounded-[22px] border border-[#d3b08a] bg-[linear-gradient(180deg,#fffaf3_0%,#f4e5d2_100%)] p-4 text-sm leading-7 text-[#6b503a]">
+            <div>کمترین پیشنهاد فعلی: <span className="font-black text-[#9d6b2f]">{formatMoney(minimumBid)}</span></div>
+            <div>پیشنهاد برتر: {pendingAuction.highestBidderId ? <span className="font-black text-emerald-800">بازیکن {pendingAuction.highestBidderId} با {formatMoney(pendingAuction.currentBid)}</span> : <span className="font-black text-[#5a3d2b]">هنوز پیشنهادی ثبت نشده است</span>}</div>
+            <div className="mt-1 text-xs text-[#8b6b51]">هر بازیکن می‌تواند پیشنهاد جدید بدهد یا عقب‌نشینی کند. پیشنهاد پایین‌تر از قیمت فعلی پذیرفته نمی‌شود.</div>
           </div>
 
           <div className="grid gap-3 md:grid-cols-2">
@@ -363,20 +379,19 @@ function AuctionModal({ pendingAuction, players, nowMs, onBid, onWithdraw }) {
               const withdrawn = pendingAuction.withdrawnPlayerIds?.includes(player.playerId);
               const isLeader = pendingAuction.highestBidderId === player.playerId;
               const theme = player.theme || getTokenTheme(player.tokenId);
-              const readable = getReadableTokenTextColor(theme);
               const suggested = bidInputs[player.playerId] ?? String(minimumBid);
               const numericBid = Number(suggested) || 0;
               const insufficient = numericBid > player.money || player.money < minimumBid;
               return (
-                <div key={player.playerId} className="rounded-[24px] border p-4 shadow-[0_12px_34px_rgba(2,6,23,0.3)]" style={{ background: `linear-gradient(145deg, ${theme.strong} 0%, ${theme.bg} 58%, ${theme.accent} 100%)`, borderColor: hexToRgba(theme.bg, 0.95), color: readable }}>
+                <div key={player.playerId} className="rounded-[24px] border border-[#d2b08d] p-4 shadow-[0_12px_28px_rgba(95,67,43,0.14)]" style={{ background: 'linear-gradient(145deg,#fcf6ed 0%,#f1dfc6 100%)', color: '#5a3d2b' }}>
                   <div className="flex items-center justify-between gap-3">
                     <div>
                       <div className="text-sm font-black">بازیکن {player.playerId}</div>
-                      <div className="mt-1 text-xs font-bold opacity-85">موجودی: {formatMoney(player.money)}</div>
+                      <div className="mt-1 text-xs font-bold text-[#8b6b51]">موجودی: {formatMoney(player.money)}</div>
                     </div>
                     <div className="flex flex-wrap items-center gap-2 text-[11px] font-black">
-                      {isLeader ? <span className="rounded-full bg-black/25 px-2.5 py-1">پیشتاز</span> : null}
-                      {withdrawn ? <span className="rounded-full bg-black/25 px-2.5 py-1">عقب‌نشینی کرده</span> : null}
+                      {isLeader ? <span className="rounded-full bg-[#d9e9cf] px-2.5 py-1 text-[#365235]">پیشتاز</span> : null}
+                      {withdrawn ? <span className="rounded-full bg-[#f0ddd5] px-2.5 py-1 text-[#70423b]">عقب‌نشینی کرده</span> : null}
                     </div>
                   </div>
 
@@ -385,26 +400,26 @@ function AuctionModal({ pendingAuction, players, nowMs, onBid, onWithdraw }) {
                       value={suggested}
                       onChange={(event) => setBidInputs((current) => ({ ...current, [player.playerId]: event.target.value.replace(/[^\d]/g, '') }))}
                       disabled={withdrawn || player.bankrupt}
-                      className="w-full rounded-2xl border border-black/15 bg-white/80 px-4 py-3 text-sm font-black text-slate-950 outline-none disabled:cursor-not-allowed disabled:bg-white/40"
+                      className="w-full rounded-2xl border border-[#d3b08a] bg-white/80 px-4 py-3 text-sm font-black text-[#5a3d2b] outline-none disabled:cursor-not-allowed disabled:bg-white/40"
                       placeholder={String(minimumBid)}
                     />
                     <button
                       type="button"
                       onClick={() => onBid(player.playerId, Number(suggested) || 0)}
                       disabled={withdrawn || insufficient || player.bankrupt}
-                      className={`rounded-2xl px-4 py-3 text-sm font-black transition ${withdrawn || insufficient || player.bankrupt ? 'cursor-not-allowed bg-white/45 text-slate-700/60' : 'bg-slate-950 text-white active:scale-[0.985]'}`}
+                      className={`rounded-2xl px-4 py-3 text-sm font-black transition ${withdrawn || insufficient || player.bankrupt ? 'cursor-not-allowed bg-white/45 text-[#8b6b51]/70' : 'bg-[linear-gradient(180deg,#d4e7c8_0%,#aacd9f_100%)] text-[#365235] active:scale-[0.985]'}`}
                     >
                       ثبت پیشنهاد
                     </button>
                   </div>
 
                   <div className="mt-3 flex items-center justify-between gap-3">
-                    <div className="text-xs font-bold opacity-85">{withdrawn ? 'دیگر در این مزایده شرکت نمی‌کند.' : insufficient ? 'برای این قیمت پول کافی ندارد.' : `پیشنهاد بعدی از ${formatMoney(minimumBid)} به بالا`}</div>
+                    <div className="text-xs font-bold text-[#8b6b51]">{withdrawn ? 'دیگر در این مزایده شرکت نمی‌کند.' : insufficient ? 'برای این قیمت پول کافی ندارد.' : `پیشنهاد بعدی از ${formatMoney(minimumBid)} به بالا`}</div>
                     <button
                       type="button"
                       onClick={() => onWithdraw(player.playerId)}
                       disabled={withdrawn || player.bankrupt}
-                      className={`rounded-2xl border px-3 py-2 text-xs font-black transition ${withdrawn || player.bankrupt ? 'cursor-not-allowed border-black/10 bg-white/35 text-slate-700/60' : 'border-black/15 bg-white/70 text-slate-950 active:scale-[0.985]'}`}
+                      className={`rounded-2xl border px-3 py-2 text-xs font-black transition ${withdrawn || player.bankrupt ? 'cursor-not-allowed border-black/10 bg-white/35 text-[#8b6b51]/70' : 'border-[#d0ae8a] bg-[linear-gradient(180deg,#f3dfd8_0%,#e8c3bc_100%)] text-[#70423b] active:scale-[0.985]'}`}
                     >
                       عقب‌نشینی
                     </button>
@@ -422,26 +437,14 @@ function AuctionModal({ pendingAuction, players, nowMs, onBid, onWithdraw }) {
 const CenterDeck = forwardRef(function CenterDeck({ type }, ref) {
   const isChance = type === 'chance';
   const Icon = isChance ? FaQuestion : FaGift;
-  const palette = isChance
-    ? {
-        card: 'from-[#fff4c9] via-[#ffe79c] to-[#f7d46e] border-[#b7791f] text-[#6b3e07]',
-        chip: 'bg-[#facc15] text-[#5b3a00]',
-        woodShadow: 'shadow-[0_18px_32px_rgba(120,53,15,0.30)]',
-      }
-    : {
-        card: 'from-[#dff6ff] via-[#bae8ff] to-[#7dd3fc] border-[#0369a1] text-[#0c4a6e]',
-        chip: 'bg-[#38bdf8] text-[#083344]',
-        woodShadow: 'shadow-[0_18px_32px_rgba(12,74,110,0.24)]',
-      };
-
+  const accent = isChance ? 'from-amber-100 via-[#fff8e7] to-[#f2dfb5] border-[#d7b365] text-[#6b4d1f]' : 'from-sky-100 via-[#f3fbff] to-[#d5ebf3] border-[#90b8c9] text-[#355a6a]';
+  const woodShadow = isChance ? 'shadow-[0_18px_30px_rgba(169,117,49,0.20)]' : 'shadow-[0_18px_30px_rgba(93,132,145,0.18)]';
   return (
-    <div ref={ref} className={`relative h-[24%] w-[30%] min-h-[106px] min-w-[124px] rounded-[26px] ${palette.woodShadow}`}>
-      <div className="absolute inset-0 rounded-[26px] border-[3px] border-[#5f3b20] bg-[linear-gradient(135deg,#8c6239_0%,#71492b_42%,#9a6b45_100%)]" />
-      <div className="absolute inset-[6px] rounded-[21px] border-2 border-[#4b2e18] bg-[linear-gradient(180deg,rgba(46,28,16,0.24),rgba(28,18,10,0.08))]" />
-      <div className={`absolute inset-[2px] flex flex-col items-center justify-center rounded-[24px] border-2 bg-gradient-to-br ${palette.card} text-center shadow-[inset_0_1px_0_rgba(255,255,255,0.45)]`}>
-        <div className="grid h-9 w-9 place-items-center rounded-2xl border border-black/10 bg-white/70 text-base shadow-sm"><Icon /></div>
-        <div className={`mt-2 rounded-full px-2.5 py-1 text-[10px] font-black ${palette.chip}`}>{isChance ? 'کارت شانس' : 'کارت صندوق'}</div>
-        <div className="mt-1 text-[clamp(9px,1.1cqmin,11px)] font-bold opacity-80">Deck Box</div>
+    <div ref={ref} className={`relative h-[18%] w-[34%] min-h-[88px] min-w-[140px] ${woodShadow}`}>
+      <div className="absolute inset-0 rounded-[22px] border-[3px] border-[#8b613e] bg-[linear-gradient(180deg,#c79b71_0%,#9f734e_100%)] shadow-[inset_0_1px_0_rgba(255,255,255,0.24)]" />
+      <div className={`absolute inset-[4px] flex flex-col items-center justify-center rounded-[18px] border bg-gradient-to-br ${accent} px-3 py-2 text-center shadow-[inset_0_1px_0_rgba(255,255,255,0.45)]`}>
+        <div className="grid h-8 w-8 place-items-center rounded-xl border border-black/10 bg-white/55 text-sm shadow-sm"><Icon /></div>
+        <div className="mt-1 text-[clamp(10px,1.25cqmin,13px)] font-black leading-tight">{isChance ? 'کارت شانس' : 'کارت صندوق'}</div>
       </div>
     </div>
   );
@@ -482,59 +485,59 @@ function TradeModal({ isOpen, activePlayer, players, getAssetsForPlayer, onClose
   };
 
   return (
-    <div className="fixed inset-0 z-[2200] flex items-center justify-center bg-slate-950/60 px-4" dir="rtl" onClick={onClose}>
-      <div className="w-[min(94vw,760px)] rounded-[32px] border border-white/12 bg-slate-950/94 p-5 shadow-[0_24px_70px_rgba(2,6,23,0.66)] backdrop-blur-xl" onClick={(event) => event.stopPropagation()}>
+    <div className="fixed inset-0 z-[2200] flex items-center justify-center bg-[#5a3d2b]/35 px-4" dir="rtl" onClick={onClose}>
+      <div className="w-[min(94vw,760px)] rounded-[32px] border border-[#c79d76] bg-[linear-gradient(180deg,#fbf4ea_0%,#f0ddc4_100%)] p-5 shadow-[0_24px_60px_rgba(95,67,43,0.24)] backdrop-blur-xl" onClick={(event) => event.stopPropagation()}>
         <div className="flex items-center justify-between gap-3">
           <div>
-            <div className="text-sm font-black text-white">معامله</div>
-            <div className="mt-1 text-xs text-white/55">فقط بازیکنِ در نوبت می‌تواند با یک بازیکن دیگر معامله کند.</div>
+            <div className="text-sm font-black text-[#5a3d2b]">معامله</div>
+            <div className="mt-1 text-xs text-[#8b6b51]">فقط بازیکنِ در نوبت می‌تواند با یک بازیکن دیگر معامله کند.</div>
           </div>
-          <button type="button" onClick={onClose} className="grid h-10 w-10 place-items-center rounded-2xl border border-white/10 bg-white/5 text-white/80"><FaXmark /></button>
+          <button type="button" onClick={onClose} className="grid h-10 w-10 place-items-center rounded-2xl border border-[#d2b08e] bg-white/45 text-[#6b4c34]"><FaXmark /></button>
         </div>
 
         <div className="mt-4 grid gap-4 lg:grid-cols-[220px_1fr]">
-          <div className="space-y-3 rounded-[24px] border border-white/10 bg-white/[0.03] p-4">
-            <label className="block text-xs font-black text-white/70">طرف معامله</label>
-            <select value={targetPlayerId ?? ''} onChange={(event) => setTargetPlayerId(Number(event.target.value))} className="w-full rounded-2xl border border-white/10 bg-slate-900 px-3 py-3 text-sm text-white outline-none">
+          <div className="space-y-3 rounded-[24px] border border-[#d4b390] bg-white/35 p-4">
+            <label className="block text-xs font-black text-[#8b6b51]">طرف معامله</label>
+            <select value={targetPlayerId ?? ''} onChange={(event) => setTargetPlayerId(Number(event.target.value))} className="w-full rounded-2xl border border-[#d1af8c] bg-white/70 px-3 py-3 text-sm text-[#5a3d2b] outline-none">
               {targets.map((player) => <option key={player.playerId} value={player.playerId}>بازیکن {player.playerId}</option>)}
             </select>
             <div className="grid grid-cols-2 gap-2">
-              <label className="text-xs text-white/70">پولِ پیشنهادی
-                <input value={offerCash} onChange={(event) => setOfferCash(event.target.value.replace(/[^\d]/g, ''))} className="mt-1 w-full rounded-2xl border border-white/10 bg-slate-900 px-3 py-2 text-sm text-white outline-none" placeholder="0" />
+              <label className="text-xs text-[#8b6b51]">پولِ پیشنهادی
+                <input value={offerCash} onChange={(event) => setOfferCash(event.target.value.replace(/[^\d]/g, ''))} className="mt-1 w-full rounded-2xl border border-[#d1af8c] bg-white/70 px-3 py-2 text-sm text-[#5a3d2b] outline-none" placeholder="0" />
               </label>
-              <label className="text-xs text-white/70">پولِ درخواستی
-                <input value={requestCash} onChange={(event) => setRequestCash(event.target.value.replace(/[^\d]/g, ''))} className="mt-1 w-full rounded-2xl border border-white/10 bg-slate-900 px-3 py-2 text-sm text-white outline-none" placeholder="0" />
+              <label className="text-xs text-[#8b6b51]">پولِ درخواستی
+                <input value={requestCash} onChange={(event) => setRequestCash(event.target.value.replace(/[^\d]/g, ''))} className="mt-1 w-full rounded-2xl border border-[#d1af8c] bg-white/70 px-3 py-2 text-sm text-[#5a3d2b] outline-none" placeholder="0" />
               </label>
             </div>
-            <button type="button" onClick={confirmTrade} className="flex w-full items-center justify-center gap-2 rounded-2xl bg-emerald-400 px-4 py-3 text-sm font-black text-slate-950 active:scale-[0.99]">
+            <button type="button" onClick={confirmTrade} className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[linear-gradient(180deg,#d4e7c8_0%,#aacd9f_100%)] px-4 py-3 text-sm font-black text-[#365235] active:scale-[0.99]">
               <FaHandshake />ثبت معامله
             </button>
           </div>
 
           <div className="grid gap-4 md:grid-cols-2">
-            <div className="rounded-[24px] border border-white/10 bg-white/[0.03] p-4">
-              <div className="text-sm font-black text-white">دارایی‌های بازیکن {activePlayer.playerId}</div>
+            <div className="rounded-[24px] border border-[#d4b390] bg-white/35 p-4">
+              <div className="text-sm font-black text-[#5a3d2b]">دارایی‌های بازیکن {activePlayer.playerId}</div>
               <div className="mt-3 space-y-2 max-h-[42vh] overflow-auto pr-1 no-scrollbar">
-                {myAssets.length === 0 ? <div className="rounded-2xl border border-dashed border-white/15 p-3 text-xs text-white/55">ملکی برای معامله ندارد.</div> : myAssets.map((asset) => (
-                  <label key={asset.tileIndex} className="flex cursor-pointer items-start gap-3 rounded-2xl border border-white/10 bg-white/5 p-3 text-sm text-white">
+                {myAssets.length === 0 ? <div className="rounded-2xl border border-dashed border-[#d0ae8a] p-3 text-xs text-[#8b6b51]">ملکی برای معامله ندارد.</div> : myAssets.map((asset) => (
+                  <label key={asset.tileIndex} className="flex cursor-pointer items-start gap-3 rounded-2xl border border-[#d4b390] bg-white/50 p-3 text-sm text-[#5a3d2b]">
                     <input type="checkbox" checked={offerPropertyIds.includes(asset.tileIndex)} onChange={() => toggleSelection(setOfferPropertyIds, asset.tileIndex)} className="mt-1" />
                     <div className="min-w-0 flex-1">
                       <div className="font-black whitespace-pre-line">{asset.name}</div>
-                      <div className="mt-1 text-xs text-white/55">اجاره {formatMoney(asset.currentRent)}</div>
+                      <div className="mt-1 text-xs text-[#8b6b51]">اجاره {formatMoney(asset.currentRent)}</div>
                     </div>
                   </label>
                 ))}
               </div>
             </div>
-            <div className="rounded-[24px] border border-white/10 bg-white/[0.03] p-4">
-              <div className="text-sm font-black text-white">دارایی‌های بازیکن {targetPlayer?.playerId ?? '-'}</div>
+            <div className="rounded-[24px] border border-[#d4b390] bg-white/35 p-4">
+              <div className="text-sm font-black text-[#5a3d2b]">دارایی‌های بازیکن {targetPlayer?.playerId ?? '-'}</div>
               <div className="mt-3 space-y-2 max-h-[42vh] overflow-auto pr-1 no-scrollbar">
-                {!targetPlayer || targetAssets.length === 0 ? <div className="rounded-2xl border border-dashed border-white/15 p-3 text-xs text-white/55">دارایی قابل معامله‌ای ندارد.</div> : targetAssets.map((asset) => (
-                  <label key={asset.tileIndex} className="flex cursor-pointer items-start gap-3 rounded-2xl border border-white/10 bg-white/5 p-3 text-sm text-white">
+                {!targetPlayer || targetAssets.length === 0 ? <div className="rounded-2xl border border-dashed border-[#d0ae8a] p-3 text-xs text-[#8b6b51]">دارایی قابل معامله‌ای ندارد.</div> : targetAssets.map((asset) => (
+                  <label key={asset.tileIndex} className="flex cursor-pointer items-start gap-3 rounded-2xl border border-[#d4b390] bg-white/50 p-3 text-sm text-[#5a3d2b]">
                     <input type="checkbox" checked={requestPropertyIds.includes(asset.tileIndex)} onChange={() => toggleSelection(setRequestPropertyIds, asset.tileIndex)} className="mt-1" />
                     <div className="min-w-0 flex-1">
                       <div className="font-black whitespace-pre-line">{asset.name}</div>
-                      <div className="mt-1 text-xs text-white/55">اجاره {formatMoney(asset.currentRent)}</div>
+                      <div className="mt-1 text-xs text-[#8b6b51]">اجاره {formatMoney(asset.currentRent)}</div>
                     </div>
                   </label>
                 ))}
@@ -555,7 +558,6 @@ export default function App() {
   const [displayPositions, setDisplayPositions] = useState(() => extractDisplayPositions(initialGameRef.current.players));
   const [diceValues, setDiceValues] = useState(() => initialGameRef.current.dice || [1, 1]);
   const [isDiceRolling, setIsDiceRolling] = useState(false);
-  const [isDiceSequenceActive, setIsDiceSequenceActive] = useState(false);
   const [isPieceAnimating, setIsPieceAnimating] = useState(false);
   const [steppedOnTile, setSteppedOnTile] = useState(null);
   const [activeTile, setActiveTile] = useState(null);
@@ -799,16 +801,34 @@ export default function App() {
     setSteppedOnTile(null);
     setIsPieceAnimating(false);
     setIsDiceRolling(false);
-    setIsDiceSequenceActive(false);
   };
 
   const getDeckOriginRect = (deckType) => (deckType === 'chance' ? chanceDeckRef.current : chestDeckRef.current)?.getBoundingClientRect?.() || null;
 
   const triggerMoneyBursts = (previousState, nextState) => {
+    const tileBurstSlots = {};
+    const burstOffsets = [
+      { x: 0, y: -18 },
+      { x: 20, y: 14 },
+      { x: -20, y: 14 },
+      { x: 24, y: -10 },
+      { x: -24, y: -10 },
+    ];
     const changes = nextState.players.map((player, index) => {
       const prev = previousState.players[index];
       const delta = player.money - prev.money;
-      return delta ? { id: `${player.playerId}-${Date.now()}-${Math.random().toString(16).slice(2, 7)}`, amount: delta, tileIndex: player.position } : null;
+      if (!delta) return null;
+      const tileIndex = player.position;
+      const slot = tileBurstSlots[tileIndex] || 0;
+      tileBurstSlots[tileIndex] = slot + 1;
+      const offset = burstOffsets[slot % burstOffsets.length];
+      return {
+        id: `${player.playerId}-${Date.now()}-${Math.random().toString(16).slice(2, 7)}`,
+        amount: delta,
+        tileIndex,
+        offsetX: offset.x,
+        offsetY: offset.y + (delta > 0 ? -8 : 8),
+      };
     }).filter(Boolean);
 
     if (!changes.length) return;
@@ -816,7 +836,7 @@ export default function App() {
     const priority = changes.find((change) => change.amount < 0) || changes[0];
     playMoneySound(priority.amount);
     changes.forEach((change) => {
-      const timeoutId = window.setTimeout(() => setMoneyBursts((current) => current.filter((entry) => entry.id !== change.id)), 2150);
+      const timeoutId = window.setTimeout(() => setMoneyBursts((current) => current.filter((entry) => entry.id !== change.id)), 2250);
       moneyBurstTimersRef.current.push(timeoutId);
     });
   };
@@ -824,7 +844,7 @@ export default function App() {
   const triggerStatusBurst = (label, tone = 'notice') => {
     const burst = { id: `${label}-${Date.now()}-${Math.random().toString(16).slice(2, 6)}`, label, tone };
     setStatusBursts((current) => [...current, burst]);
-    const timeoutId = window.setTimeout(() => setStatusBursts((current) => current.filter((entry) => entry.id !== burst.id)), 2250);
+    const timeoutId = window.setTimeout(() => setStatusBursts((current) => current.filter((entry) => entry.id !== burst.id)), 2000);
     statusBurstTimersRef.current.push(timeoutId);
   };
 
@@ -860,7 +880,7 @@ export default function App() {
     }
 
     setIsPieceAnimating(true);
-    const stepDelay = viewport.width < 640 ? 212 : 236;
+    const stepDelay = viewport.width < 640 ? 214 : 242;
     path.forEach((tileIndex, stepIndex) => {
       const timeoutId = window.setTimeout(() => {
         playStepTick();
@@ -884,38 +904,33 @@ export default function App() {
   };
 
   const handleRollDice = async () => {
-    if (isDiceSequenceActive || isPieceAnimating || gameState.pending || gameState.winnerId || gameState.phase !== 'awaitRoll') return;
+    if (isDiceRolling || isPieceAnimating || gameState.pending || gameState.winnerId || gameState.phase !== 'awaitRoll') return;
     await ensureAudioContext();
     stopAnimations();
     setIsDiceRolling(true);
-    setIsDiceSequenceActive(true);
     playDiceRollSound();
     const dice = [Math.floor(Math.random() * 6) + 1, Math.floor(Math.random() * 6) + 1];
-    const rollSpinDelay = viewport.width < 640 ? 940 : 980;
-    const settleDelay = viewport.width < 640 ? 1120 : 1180;
-    const pauseBeforeMove = 200;
-
-    const revealId = window.setTimeout(() => {
+    const settleDelay = prefersReducedMotion ? 40 : (viewport.width < 640 ? 1320 : 1420);
+    const postSettlePause = prefersReducedMotion ? 0 : 220;
+    const timerId = window.setTimeout(() => {
       setDiceValues(dice);
       setIsDiceRolling(false);
-    }, rollSpinDelay);
-
-    const resolveId = window.setTimeout(() => {
-      setIsDiceSequenceActive(false);
-      const outcome = applyRoll(gameState, dice);
-      if (dice[0] === dice[1]) {
-        playDoubleSound();
-        triggerStatusBurst('جفت تاس!', 'success');
-      }
-      if (outcome.movementPath.length === 0) {
-        setDisplayPositions(extractDisplayPositions(outcome.nextState.players));
-        commitGameState(outcome.nextState);
-        return;
-      }
-      animateMovement(outcome.rolledPlayerId, outcome.movementPath, outcome.nextState);
-    }, rollSpinDelay + settleDelay + pauseBeforeMove);
-
-    animationRefs.current.push(revealId, resolveId);
+      const resolveAfterPauseId = window.setTimeout(() => {
+        const outcome = applyRoll(gameState, dice);
+        if (dice[0] === dice[1]) {
+          playDoubleSound();
+          triggerStatusBurst('جفت تاس!', 'success');
+        }
+        if (outcome.movementPath.length === 0) {
+          setDisplayPositions(extractDisplayPositions(outcome.nextState.players));
+          commitGameState(outcome.nextState);
+          return;
+        }
+        animateMovement(outcome.rolledPlayerId, outcome.movementPath, outcome.nextState);
+      }, postSettlePause);
+      animationRefs.current.push(resolveAfterPauseId);
+    }, settleDelay);
+    animationRefs.current.push(timerId);
   };
 
   const handleEndTurn = async () => {
@@ -923,16 +938,18 @@ export default function App() {
     commitGameState(endTurn(gameState));
   };
 
+  const handlePayJailBail = async () => {
+    if (!activePlayer?.inJail || gameState.phase !== 'awaitRoll' || isDiceRolling || isPieceAnimating) return;
+    await ensureAudioContext();
+    commitGameState(payJailBail(gameState));
+  };
+
   const handlePrimaryAction = () => {
     if (gameState.phase === 'awaitRoll') {
       handleRollDice();
       return;
     }
-    if (gameState.phase === 'awaitEndTurn' && !gameState.pending && !isPieceAnimating && !isDiceSequenceActive) handleEndTurn();
-  };
-
-  const handlePayJailBail = () => {
-    commitGameState(payJailBail(gameState));
+    if (gameState.phase === 'awaitEndTurn' && !gameState.pending && !isPieceAnimating && !isDiceRolling) handleEndTurn();
   };
 
   const handleBuild = (tileIndex, playerId = activePlayer.playerId) => {
@@ -1003,17 +1020,34 @@ export default function App() {
     },
   ];
 
-  const getBurstStyle = (tileIndex) => {
-    const { col, row } = getTilePosition(tileIndex);
+  const getBurstStyle = (burst) => {
+    const { col, row } = getTilePosition(burst.tileIndex);
     return {
       left: `${((col - 0.5) / 11) * 100}%`,
       top: `${((row - 0.5) / 11) * 100}%`,
+      '--burst-x': `${burst.offsetX || 0}px`,
+      '--burst-y': `${burst.offsetY || 0}px`,
     };
   };
 
+  const jailAttemptsRemaining = Math.max(0, 3 - (activePlayer?.jailTurns || 0));
+  const activePlayerStatusText = activePlayer?.inJail
+    ? `در زندان — ${jailAttemptsRemaining > 0 ? `${jailAttemptsRemaining} تلاش تا آزادی رایگان` : 'نوبت بعد رایگان آزاد می‌شود'}`
+    : gameState.pending?.type === 'buy'
+      ? 'تصمیم خرید این ملک را مشخص کن.'
+      : gameState.pending?.type === 'auction'
+        ? 'مزایده در جریان است.'
+        : gameState.pending?.type === 'card'
+          ? 'کارت رویداد در حال نمایش است.'
+          : gameState.phase === 'awaitRoll'
+            ? 'آماده‌ی پرتاب تاس'
+            : gameState.phase === 'awaitEndTurn'
+              ? (gameState.extraTurnQueued ? 'جفت آوردی؛ بعد از پایان نوبت دوباره بازی می‌کنی.' : 'می‌توانی معامله کنی یا نوبت را تمام کنی.')
+              : gameState.lastAction;
+
   const primaryButtonLabel = gameState.winnerId
     ? `بازیکن ${gameState.winnerId} برنده شد`
-    : isDiceSequenceActive
+    : isDiceRolling
       ? 'در حال پرتاب...'
       : isPieceAnimating
         ? 'در حال حرکت...'
@@ -1025,9 +1059,7 @@ export default function App() {
               ? 'منتظر تصمیم خرید'
               : gameState.phase === 'awaitEndTurn'
                 ? 'اتمام نوبت'
-                : activePlayer.inJail
-                  ? 'تلاش برای جفت'
-                  : 'پرتاب تاس';
+                : 'پرتاب تاس';
 
   const handleCardRevealClose = () => {
     setCardReveal(null);
@@ -1048,24 +1080,16 @@ export default function App() {
       : gameState.pending
         ? 'اول خرید یا رد کردن این خانه را مشخص کن.'
         : gameState.phase === 'awaitRoll'
-          ? activePlayer.inJail
-            ? 'یا ۵۰ دلار بده و آزاد شو، یا تاس بنداز و برای جفت تلاش کن.'
-            : 'برای شروع حرکت، تاس را از روی برد پرتاب کن.'
+          ? 'برای شروع حرکت، تاس را از روی برد پرتاب کن.'
           : 'اکنون می‌توانی معامله کنی یا نوبت را تمام کنی.';
 
-  const actionDisabled = isDiceSequenceActive || isPieceAnimating || Boolean(gameState.winnerId);
-  const jailFailedAttempts = activePlayer.inJail ? (activePlayer.jailTurns || 0) : 0;
-  const jailAutoReleaseReady = activePlayer.inJail && jailFailedAttempts >= 3;
-  const jailAttemptsLeft = Math.max(0, 3 - jailFailedAttempts);
-  const showJailControls = activePlayer.inJail && gameState.phase === 'awaitRoll' && !gameState.pending && !gameState.winnerId;
-  const canPayBail = showJailControls && activePlayer.money >= 50 && !actionDisabled;
+  const actionDisabled = isDiceRolling || isPieceAnimating || Boolean(gameState.winnerId);
 
   return (
-    <div className="relative h-[100dvh] w-full overflow-hidden bg-[#2b1c14] text-white selection:bg-amber-200/30">
+    <div className="relative h-[100dvh] w-full overflow-hidden bg-[#ead7bf] text-[#5a3d2b] selection:bg-[#d7bea2]/50">
       <div className="pointer-events-none absolute inset-0 overflow-hidden">
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_18%_15%,rgba(250,204,21,0.16),transparent_18%),radial-gradient(circle_at_82%_18%,rgba(120,53,15,0.18),transparent_24%),radial-gradient(circle_at_70%_82%,rgba(148,163,184,0.08),transparent_22%),linear-gradient(180deg,#3d2a1d_0%,#24170f_54%,#120b07_100%)]" />
-        <div className="absolute inset-0 bg-[repeating-linear-gradient(135deg,rgba(255,255,255,0.015)_0px,rgba(255,255,255,0.015)_2px,transparent_2px,transparent_12px)]" />
-        <div className="absolute inset-x-0 top-0 h-28 bg-[linear-gradient(180deg,rgba(255,248,220,0.10),transparent)]" />
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_18%_14%,rgba(255,247,237,0.7),transparent_20%),radial-gradient(circle_at_82%_18%,rgba(234,203,170,0.42),transparent_24%),linear-gradient(180deg,#f4e4cf_0%,#ead4b6_55%,#e1c29b_100%)]" />
+        <div className="absolute inset-x-0 top-0 h-28 bg-[linear-gradient(180deg,rgba(255,255,255,0.28),transparent)]" />
       </div>
 
       {drawerButtonGroups.map((group) => (
@@ -1078,7 +1102,7 @@ export default function App() {
 
       <div className="absolute inset-x-0 top-[calc(env(safe-area-inset-top)+12px)] z-20 flex justify-center px-16 md:px-24">
         <div
-          className="w-[min(720px,100%)] rounded-[28px] border-2 px-4 py-3 shadow-[0_18px_50px_rgba(2,6,23,0.45)] bg-[#334155]"
+          className="w-[min(720px,100%)] rounded-[28px] border-2 px-4 py-3 shadow-[0_18px_40px_rgba(95,67,43,0.18)] bg-[linear-gradient(145deg,#fbf4ea_0%,#efdac0_100%)]"
           dir="rtl"
           style={{
             // background: `linear-gradient(145deg, ${activePlayer.theme?.strong || '#0f172a'} 0%, ${activePlayer.theme?.bg || '#1e293b'} 60%, ${activePlayer.theme?.accent || '#334155'} 100%)`,
@@ -1090,14 +1114,14 @@ export default function App() {
             <div className="flex min-w-0 items-center gap-3">
               <img src={activePlayer.img} alt={activePlayer.name} className="h-12 w-12 rounded-full object-cover shadow-md" />
               <div className="min-w-0">
-                <div className="text-sm font-black text-white">بازیکن {activePlayer.playerId}</div>
-                <div className="mt-1 truncate text-xs font-bold text-white">{activePlayer.inJail ? 'در زندان' : gameState.lastAction}</div>
+                <div className="text-sm font-black text-[#5a3d2b]">بازیکن {activePlayer.playerId}</div>
+                <div className="mt-1 truncate text-xs font-bold text-[#8b6b51]">{activePlayerStatusText}</div>
               </div>
             </div>
             <div className="flex items-center gap-2 text-xs font-bold max-sm:w-full max-sm:justify-between">
-              <div className="rounded-2xl border border-black/15 bg-black/75 px-3 py-2"><MoneyText amount={activePlayer.money} /></div>
-              <div className="rounded-2xl border border-black/15 bg-white/15 px-3 py-2 text-white">تعداد دارایی: {activePlayer.propertyIds.length}</div>
-              <div className="rounded-2xl border border-black/15 bg-white/15 px-3 py-2 text-white">{gameState.phase === 'awaitRoll' ? 'آماده پرتاب' : 'بعد از حرکت'}</div>
+              <div className="rounded-2xl border border-[#d2b18d] bg-white/55 px-3 py-2"><MoneyText amount={activePlayer.money} /></div>
+              <div className="rounded-2xl border border-[#d2b18d] bg-white/45 px-3 py-2 text-[#6b503a]">تعداد دارایی: {activePlayer.propertyIds.length}</div>
+              <div className="rounded-2xl border border-[#d2b18d] bg-white/45 px-3 py-2 text-[#6b503a]">{gameState.phase === 'awaitRoll' ? 'آماده پرتاب' : 'بعد از حرکت'}</div>
             </div>
           </div>
         </div>
@@ -1107,22 +1131,22 @@ export default function App() {
         <div className="relative flex items-center justify-center">
           <div
             ref={boardRef}
-            className="relative grid rounded-[30px] border border-[#5b3922] bg-[linear-gradient(135deg,#a9784d_0%,#835632_42%,#b28053_100%)] p-[4px] shadow-[0_30px_110px_rgba(27,15,8,0.52)] md:rounded-[36px] md:p-2"
+            className="relative grid rounded-[30px] bg-[#c79f74] p-[4px] shadow-[0_30px_80px_rgba(95,67,43,0.28)] md:rounded-[36px] md:p-2"
             style={{
               width: boardSize,
               height: boardSize,
               gridTemplateColumns: 'repeat(11, minmax(0, 1fr))',
               gridTemplateRows: 'repeat(11, minmax(0, 1fr))',
               gap: viewport.width < 640 ? 2 : 4,
+              backgroundImage: 'linear-gradient(180deg,#dfc29b 0%,#c89d71 28%,#d9bb94 54%,#b9875a 100%), repeating-linear-gradient(90deg, rgba(255,255,255,0.12) 0 10px, rgba(121,82,49,0.08) 10px 20px)',
             }}
           >
-            <div className="col-start-2 col-end-11 row-start-2 row-end-11 relative overflow-hidden rounded-[22px] border border-[#533420]/70 bg-[radial-gradient(ellipse_at_center,#64795c_0%,#4b5b45_42%,#322f26_100%)] shadow-inner md:rounded-[28px]">
-              <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_left,rgba(255,248,220,0.16),transparent_24%),repeating-linear-gradient(135deg,rgba(255,255,255,0.025)_0px,rgba(255,255,255,0.025)_2px,transparent_2px,transparent_16px)] opacity-60" />
-              <div className="absolute left-[8%] top-[10%] z-10"><CenterDeck ref={chanceDeckRef} type="chance" /></div>
-              <div className="absolute bottom-[28%] right-[8%] z-10"><CenterDeck ref={chestDeckRef} type="chest" /></div>
+            <div className="col-start-2 col-end-11 row-start-2 row-end-11 relative overflow-hidden rounded-[22px] border border-[#7d5b3f]/35 bg-[radial-gradient(ellipse_at_center,#91ad83_0%,#6f8767_60%,#586c55_100%)] shadow-inner md:rounded-[28px]">
+              <div className="absolute left-[7%] top-[10%] z-10"><CenterDeck ref={chanceDeckRef} type="chance" /></div>
+              <div className="absolute right-[7%] top-[10%] z-10"><CenterDeck ref={chestDeckRef} type="chest" /></div>
 
               {moneyBursts.map((burst) => (
-                <div key={burst.id} className={`pointer-events-none absolute z-30 text-sm font-black md:text-base ${burst.amount > 0 ? 'text-emerald-300' : 'text-rose-300'} animate-money-burst`} style={{ ...getBurstStyle(burst.tileIndex), transform: 'translate(-50%, -50%)' }}>
+                <div key={burst.id} className={`pointer-events-none absolute z-30 text-sm font-black md:text-base ${burst.amount > 0 ? 'text-emerald-800' : 'text-rose-800'} animate-money-burst`} style={getBurstStyle(burst)}>
                   {formatBurstAmount(burst.amount)}
                 </div>
               ))}
@@ -1138,45 +1162,38 @@ export default function App() {
                 })}
               </div>
 
-              <div className="absolute bottom-[8%] left-1/2 z-20 flex w-[min(56%,338px)] -translate-x-1/2 flex-col items-center rounded-[30px] border border-[#5d4128] bg-[linear-gradient(180deg,rgba(250,243,227,0.96)_0%,rgba(233,221,196,0.94)_100%)] px-4 py-4 text-[#3f2b1d] shadow-[0_24px_60px_rgba(36,22,12,0.34)] backdrop-blur-xl md:px-5">
-                {showJailControls ? (
-                  <div className="mb-3 w-full rounded-[24px] border-2 border-[#2f6f3a] bg-[linear-gradient(135deg,#dff2d8_0%,#b9ddac_100%)] p-3 text-right shadow-[inset_0_1px_0_rgba(255,255,255,0.36)]">
-                    <div className="relative overflow-hidden rounded-[18px] border-2 border-[#2f6f3a] bg-[repeating-linear-gradient(135deg,rgba(255,255,255,0.16)_0px,rgba(255,255,255,0.16)_8px,transparent_8px,transparent_16px),linear-gradient(180deg,#d9efca_0%,#b9dca9_100%)] px-4 py-3">
-                      <div className="pointer-events-none absolute -left-2 top-1/2 -translate-y-1/2 text-[3.6rem] font-black text-[#2f6f3a]/12">$</div>
-                      <div className="flex items-start justify-between gap-3">
-                        <div>
-                          <div className="text-[11px] font-black tracking-[0.24em] text-[#2f6f3a]">JAIL PASS</div>
-                          <div className="mt-1 text-xl font-black text-[#214c27]">۵۰ دلار</div>
-                        </div>
-                        <div className="rounded-full border border-[#2f6f3a]/55 bg-white/60 px-3 py-1 text-[11px] font-black text-[#2f6f3a]">اسکناس آزادی</div>
-                      </div>
-                      <div className="mt-2 text-xs font-bold leading-5 text-[#365134]">
-                        {jailAutoReleaseReady
-                          ? 'سه تلاش ناموفق انجام شده؛ این نوبت با پرتاب تاس، رایگان از زندان آزاد می‌شوی.'
-                          : `یا ۵۰ دلار پرداخت کن، یا برای جفت تاس تلاش کن. ${jailAttemptsLeft} تلاش تا آزادی رایگان باقی مانده است.`}
-                      </div>
+              {activePlayer.inJail && gameState.phase === 'awaitRoll' ? (
+                <div className="absolute bottom-[calc(8%+170px)] left-1/2 z-20 w-[min(58%,340px)] -translate-x-1/2 rounded-[26px] border border-[#c8b38c] bg-[linear-gradient(180deg,#dcebcf_0%,#c8ddb7_100%)] px-4 py-4 text-[#4e693b] shadow-[0_18px_42px_rgba(95,67,43,0.16)]">
+                  <div className="relative overflow-hidden rounded-[20px] border border-[#a9c295] bg-[linear-gradient(180deg,#ecf5e1_0%,#dcebcf_100%)] px-4 py-3">
+                    <div className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-[54px] text-[#6e8f63]/12"><FaMoneyBillWave /></div>
+                    <div className="relative pr-1">
+                      <div className="text-sm font-black">آزادی از زندان با 50$</div>
+                      <div className="mt-1 text-[11px] font-bold text-[#6d845c]">یا همین نوبت برای جفت آوردن تاس تلاش کن. {jailAttemptsRemaining > 0 ? `${jailAttemptsRemaining} تلاش تا آزادی رایگان باقی مانده است.` : 'اگر این نوبت هم جفت نیاوری، نوبت بعد رایگان آزاد می‌شوی.'}</div>
+                      <button
+                        type="button"
+                        onClick={handlePayJailBail}
+                        disabled={activePlayer.money < JAIL_BAIL_AMOUNT || actionDisabled}
+                        className={`mt-3 inline-flex items-center gap-2 rounded-2xl border px-3 py-2 text-xs font-black transition ${activePlayer.money < JAIL_BAIL_AMOUNT || actionDisabled ? 'cursor-not-allowed border-[#cad8bc] bg-white/35 text-[#92a483]' : 'border-[#9eb88a] bg-[linear-gradient(180deg,#fdfef9_0%,#eef5e4_100%)] text-[#466236] active:scale-[0.98]'}`}
+                      >
+                        <FaMoneyBillWave />
+                        پرداخت 50$ و آزادی
+                      </button>
                     </div>
-                    <button
-                      type="button"
-                      onClick={handlePayJailBail}
-                      disabled={!canPayBail}
-                      className={`mt-3 w-full rounded-2xl border-[3px] px-4 py-2.5 text-sm font-black transition ${canPayBail ? 'border-[#2f6f3a] bg-[#e8f6df] text-[#214c27] active:scale-[0.988]' : 'cursor-not-allowed border-[#95af90] bg-[#edf3ea] text-[#71816f]'}`}
-                    >
-                      پرداخت ۵۰$ و آزادی
-                    </button>
                   </div>
-                ) : null}
-                <div className="text-[11px] font-black tracking-[0.28em] text-[#86684a]">TURN {gameState.turnNumber}</div>
+                </div>
+              ) : null}
+
+              <div className="absolute bottom-[8%] left-1/2 z-20 flex w-[min(52%,310px)] -translate-x-1/2 flex-col items-center rounded-[28px] border border-[#cfae8b] bg-[linear-gradient(180deg,#fbf4ea_0%,#edd8bc_100%)] px-4 py-4 shadow-[0_20px_50px_rgba(95,67,43,0.18)] backdrop-blur-xl md:px-5">
                 <div className="mt-2 flex items-center gap-6 md:gap-8">
                   <Dice3D value={diceValues[0]} rolling={isDiceRolling} size={viewport.width < 640 ? 50 : 66} />
                   <Dice3D value={diceValues[1]} rolling={isDiceRolling} size={viewport.width < 640 ? 50 : 66} />
                 </div>
-                <div className="mt-3 text-center text-[13px] font-bold text-[#5e4a37]">{diceValues[0]} + {diceValues[1]}</div>
+                <div className="mt-3 text-center text-[13px] font-bold text-[#8b6b51]">{diceValues[0]} + {diceValues[1]}</div>
                 <button
                   type="button"
                   onClick={handlePrimaryAction}
                   disabled={actionDisabled || Boolean(gameState.pending)}
-                  className={`mt-4 w-full rounded-2xl border-[3px] px-4 py-3 text-sm font-black shadow-[0_12px_26px_rgba(64,38,17,0.16)] transition md:text-base ${actionDisabled || gameState.pending ? 'cursor-not-allowed border-[#b9ac97] bg-[#e7ddd0] text-[#8e8476]' : 'border-[#2f6f3a] bg-[#3f8b4d] text-white active:scale-[0.985]'}`}
+                  className={`mt-4 w-full rounded-2xl border-2 border-[#b9cda8] px-4 py-3 text-sm font-black shadow-lg transition md:text-base ${actionDisabled || gameState.pending ? 'cursor-not-allowed bg-[#ece1d2] text-[#9a856f]' : 'bg-[linear-gradient(180deg,#d4e7c8_0%,#aacd9f_100%)] text-[#365235] active:scale-[0.985]'}`}
                 >
                   {primaryButtonLabel}
                 </button>
@@ -1218,22 +1235,22 @@ export default function App() {
 
       <DrawerPanel title={drawerLabels.controls} open={openDrawer === 'controls'} onClose={() => setOpenDrawer(null)} position="right">
         <div className="space-y-3" dir="rtl">
-          <div className="rounded-[22px] border border-slate-700 bg-[linear-gradient(180deg,#111c2d_0%,#0c1522_100%)] p-4 text-sm leading-7 text-slate-200">
-            <div>بازیکن فعلی: <span className="font-black text-white">{activePlayer.playerId}</span></div>
+          <div className="rounded-[22px] border border-[#d1af8c] bg-[linear-gradient(180deg,#fbf6ee_0%,#f0e0ca_100%)] p-4 text-sm leading-7 text-[#6b503a]">
+            <div>بازیکن فعلی: <span className="font-black text-[#5a3d2b]">{activePlayer.playerId}</span></div>
             <div>پول: <MoneyText amount={activePlayer.money} /></div>
-            <div>عدد آخر: <span className="font-black text-white">{diceValues[0]} + {diceValues[1]}</span></div>
-            <div className="mt-2 text-xs text-white/55">{controlsMessage}</div>
+            <div>عدد آخر: <span className="font-black text-[#5a3d2b]">{diceValues[0]} + {diceValues[1]}</span></div>
+            <div className="mt-2 text-xs text-[#8b6b51]">{controlsMessage}</div>
           </div>
 
-          <button type="button" onClick={() => setTradeOpen(true)} disabled={!canStartTrade(gameState) || actionDisabled} className={`flex w-full items-center justify-center gap-2 rounded-[22px] px-4 py-4 text-sm font-black transition ${canStartTrade(gameState) && !actionDisabled ? 'bg-cyan-300 text-slate-950 active:scale-[0.99]' : 'cursor-not-allowed bg-slate-800 text-slate-500'}`}>
+          <button type="button" onClick={() => setTradeOpen(true)} disabled={!canStartTrade(gameState) || actionDisabled} className={`flex w-full items-center justify-center gap-2 rounded-[22px] px-4 py-4 text-sm font-black transition ${canStartTrade(gameState) && !actionDisabled ? 'bg-[linear-gradient(180deg,#dbeaf1_0%,#c4dbe6_100%)] text-[#49606d] active:scale-[0.99]' : 'cursor-not-allowed bg-[#e8dccb] text-[#a08873]'}`}>
             <FaHandshake />معامله
           </button>
 
-          <button type="button" onClick={handleEndTurn} disabled={gameState.phase !== 'awaitEndTurn' || Boolean(gameState.pending) || actionDisabled} className={`flex w-full items-center justify-center gap-2 rounded-[22px] px-4 py-4 text-sm font-black transition ${gameState.phase === 'awaitEndTurn' && !gameState.pending && !actionDisabled ? 'bg-emerald-400 text-slate-950 active:scale-[0.99]' : 'cursor-not-allowed bg-slate-800 text-slate-500'}`}>
+          <button type="button" onClick={handleEndTurn} disabled={gameState.phase !== 'awaitEndTurn' || Boolean(gameState.pending) || actionDisabled} className={`flex w-full items-center justify-center gap-2 rounded-[22px] px-4 py-4 text-sm font-black transition ${gameState.phase === 'awaitEndTurn' && !gameState.pending && !actionDisabled ? 'bg-[linear-gradient(180deg,#d4e7c8_0%,#aacd9f_100%)] text-[#365235] active:scale-[0.99]' : 'cursor-not-allowed bg-[#e8dccb] text-[#a08873]'}`}>
             اتمام نوبت
           </button>
 
-          <button type="button" onClick={handleNewGame} className="flex w-full items-center justify-center gap-2 rounded-[22px] border border-slate-700 bg-[linear-gradient(180deg,#162235_0%,#0b1422_100%)] px-4 py-4 text-sm font-black text-white transition active:scale-[0.99]">
+          <button type="button" onClick={handleNewGame} className="flex w-full items-center justify-center gap-2 rounded-[22px] border border-[#d1af8c] bg-[linear-gradient(180deg,#f3dfd8_0%,#e8c3bc_100%)] px-4 py-4 text-sm font-black text-[#70423b] transition active:scale-[0.99]">
             <FaRotateRight />بازی جدید
           </button>
         </div>

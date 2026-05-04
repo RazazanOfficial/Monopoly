@@ -31,10 +31,10 @@ const Dice3D = ({ value, rolling, size = 64 }) => {
           style={{
             transformStyle: 'preserve-3d',
             transition: rolling
-              ? 'transform 0.92s cubic-bezier(0.2, 0.9, 0.2, 1)'
-              : 'transform 1.02s cubic-bezier(0.18, 0.86, 0.32, 1.12)',
+              ? 'transform 1.28s cubic-bezier(0.18, 0.88, 0.22, 1)'
+              : 'transform 1.08s cubic-bezier(0.18, 0.86, 0.32, 1.12)',
             transform: rolling
-              ? 'rotateX(960deg) rotateY(1440deg) rotateZ(540deg)'
+              ? 'rotateX(1260deg) rotateY(1800deg) rotateZ(720deg)'
               : getRotation(value),
           }}
         >
