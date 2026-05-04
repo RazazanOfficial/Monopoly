@@ -440,9 +440,9 @@ const CenterDeck = forwardRef(function CenterDeck({ type }, ref) {
   const accent = isChance ? 'from-amber-100 via-[#fff8e7] to-[#f2dfb5] border-[#d7b365] text-[#6b4d1f]' : 'from-sky-100 via-[#f3fbff] to-[#d5ebf3] border-[#90b8c9] text-[#355a6a]';
   const woodShadow = isChance ? 'shadow-[0_18px_30px_rgba(169,117,49,0.20)]' : 'shadow-[0_18px_30px_rgba(93,132,145,0.18)]';
   return (
-    <div ref={ref} className={`relative h-[18%] w-[34%] min-h-[88px] min-w-[140px] ${woodShadow}`}>
+    <div ref={ref} className={`relative h-[20%] w-[25%] min-h-[92px] min-w-[150px] ${woodShadow}`}>
       <div className="absolute inset-0 rounded-[22px] border-[3px] border-[#8b613e] bg-[linear-gradient(180deg,#c79b71_0%,#9f734e_100%)] shadow-[inset_0_1px_0_rgba(255,255,255,0.24)]" />
-      <div className={`absolute inset-[4px] flex flex-col items-center justify-center rounded-[18px] border bg-gradient-to-br ${accent} px-3 py-2 text-center shadow-[inset_0_1px_0_rgba(255,255,255,0.45)]`}>
+      <div className={`absolute inset-[5px] flex flex-col items-center justify-center rounded-[18px] border bg-gradient-to-br ${accent} px-3 py-2 text-center shadow-[inset_0_1px_0_rgba(255,255,255,0.45)]`}>
         <div className="grid h-8 w-8 place-items-center rounded-xl border border-black/10 bg-white/55 text-sm shadow-sm"><Icon /></div>
         <div className="mt-1 text-[clamp(10px,1.25cqmin,13px)] font-black leading-tight">{isChance ? 'کارت شانس' : 'کارت صندوق'}</div>
       </div>
@@ -558,6 +558,7 @@ export default function App() {
   const [displayPositions, setDisplayPositions] = useState(() => extractDisplayPositions(initialGameRef.current.players));
   const [diceValues, setDiceValues] = useState(() => initialGameRef.current.dice || [1, 1]);
   const [isDiceRolling, setIsDiceRolling] = useState(false);
+  const [isRollLocked, setIsRollLocked] = useState(false);
   const [isPieceAnimating, setIsPieceAnimating] = useState(false);
   const [steppedOnTile, setSteppedOnTile] = useState(null);
   const [activeTile, setActiveTile] = useState(null);
@@ -801,6 +802,7 @@ export default function App() {
     setSteppedOnTile(null);
     setIsPieceAnimating(false);
     setIsDiceRolling(false);
+    setIsRollLocked(false);
   };
 
   const getDeckOriginRect = (deckType) => (deckType === 'chance' ? chanceDeckRef.current : chestDeckRef.current)?.getBoundingClientRect?.() || null;
@@ -876,6 +878,7 @@ export default function App() {
       setSteppedOnTile(null);
       setIsPieceAnimating(false);
       commitGameState(finalState);
+      setIsRollLocked(false);
       return;
     }
 
@@ -899,14 +902,16 @@ export default function App() {
       setSteppedOnTile(null);
       setIsPieceAnimating(false);
       commitGameState(finalState);
+      setIsRollLocked(false);
     }, stepDelay * (path.length + 1));
     animationRefs.current.push(finalizeId);
   };
 
   const handleRollDice = async () => {
-    if (isDiceRolling || isPieceAnimating || gameState.pending || gameState.winnerId || gameState.phase !== 'awaitRoll') return;
+    if (isRollLocked || isDiceRolling || isPieceAnimating || gameState.pending || gameState.winnerId || gameState.phase !== 'awaitRoll') return;
     await ensureAudioContext();
     stopAnimations();
+    setIsRollLocked(true);
     setIsDiceRolling(true);
     playDiceRollSound();
     const dice = [Math.floor(Math.random() * 6) + 1, Math.floor(Math.random() * 6) + 1];
@@ -924,6 +929,7 @@ export default function App() {
         if (outcome.movementPath.length === 0) {
           setDisplayPositions(extractDisplayPositions(outcome.nextState.players));
           commitGameState(outcome.nextState);
+          setIsRollLocked(false);
           return;
         }
         animateMovement(outcome.rolledPlayerId, outcome.movementPath, outcome.nextState);
@@ -939,7 +945,7 @@ export default function App() {
   };
 
   const handlePayJailBail = async () => {
-    if (!activePlayer?.inJail || gameState.phase !== 'awaitRoll' || isDiceRolling || isPieceAnimating) return;
+    if (!activePlayer?.inJail || gameState.phase !== 'awaitRoll' || isRollLocked || isDiceRolling || isPieceAnimating) return;
     await ensureAudioContext();
     commitGameState(payJailBail(gameState));
   };
@@ -949,7 +955,7 @@ export default function App() {
       handleRollDice();
       return;
     }
-    if (gameState.phase === 'awaitEndTurn' && !gameState.pending && !isPieceAnimating && !isDiceRolling) handleEndTurn();
+    if (gameState.phase === 'awaitEndTurn' && !gameState.pending && !isPieceAnimating && !isDiceRolling && !isRollLocked) handleEndTurn();
   };
 
   const handleBuild = (tileIndex, playerId = activePlayer.playerId) => {
@@ -1047,7 +1053,7 @@ export default function App() {
 
   const primaryButtonLabel = gameState.winnerId
     ? `بازیکن ${gameState.winnerId} برنده شد`
-    : isDiceRolling
+    : isDiceRolling || isRollLocked
       ? 'در حال پرتاب...'
       : isPieceAnimating
         ? 'در حال حرکت...'
@@ -1083,7 +1089,7 @@ export default function App() {
           ? 'برای شروع حرکت، تاس را از روی برد پرتاب کن.'
           : 'اکنون می‌توانی معامله کنی یا نوبت را تمام کنی.';
 
-  const actionDisabled = isDiceRolling || isPieceAnimating || Boolean(gameState.winnerId);
+  const actionDisabled = isRollLocked || isDiceRolling || isPieceAnimating || Boolean(gameState.winnerId);
 
   return (
     <div className="relative h-[100dvh] w-full overflow-hidden bg-[#ead7bf] text-[#5a3d2b] selection:bg-[#d7bea2]/50">
@@ -1163,7 +1169,7 @@ export default function App() {
               </div>
 
               <div className="absolute bottom-[8%] left-1/2 z-20 flex w-[min(56%,330px)] -translate-x-1/2 flex-col items-center rounded-[28px] border border-[#cfae8b] bg-[linear-gradient(180deg,#fbf4ea_0%,#edd8bc_100%)] px-4 py-4 shadow-[0_20px_50px_rgba(95,67,43,0.18)] backdrop-blur-xl md:px-5">
-                {activePlayer.inJail && gameState.phase === 'awaitRoll' ? (
+                {activePlayer.inJail && gameState.phase === 'awaitRoll' && !isRollLocked ? (
                   <div className="mb-3 w-full rounded-[22px] border border-[#b8cda5] bg-[linear-gradient(180deg,#eef6e5_0%,#dcebcf_100%)] p-3 text-[#4e693b]">
                     <div className="relative overflow-hidden rounded-[18px] border border-[#a9c295] bg-white/38 px-3 py-3">
                       <div className="pointer-events-none absolute -left-1 top-1/2 -translate-y-1/2 text-[64px] text-[#6e8f63]/[0.07]"><FaMoneyBillWave /></div>

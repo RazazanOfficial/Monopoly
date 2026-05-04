@@ -338,7 +338,7 @@ export default function ModalTileInfo({ tile, isOpen, onClose, originRect, board
                           </span>
                           <span className="tile-modal-rentrow__label">{row.label}</span>
                         </div>
-                        <span className="tile-modal-rentrow__value">{row.value}</span>
+                        <span className="tile-modal-rentrow__value">{formatMoney(row.value)}</span>
                       </div>
                     );
                   })}
@@ -360,7 +360,7 @@ export default function ModalTileInfo({ tile, isOpen, onClose, originRect, board
                           </span>
                           <span className="tile-modal-rentrow__label">{row.label}</span>
                         </div>
-                        <span className="tile-modal-rentrow__value">{row.value}</span>
+                        <span className="tile-modal-rentrow__value">{formatMoney(row.value)}</span>
                       </div>
                     );
                   })}
