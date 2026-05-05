@@ -1,11 +1,11 @@
 import { forwardRef, useEffect, useMemo, useRef, useState } from 'react';
-import { FaBars, FaChevronDown, FaChevronUp, FaCoins, FaGift, FaHandshake, FaHouse, FaMoneyBillWave, FaQuestion, FaRectangleList, FaRotateRight, FaUsers, FaXmark } from 'react-icons/fa6';
+import { FaBan, FaBars, FaCheck, FaChevronDown, FaChevronUp, FaCoins, FaGift, FaHandshake, FaHouse, FaMinus, FaMoneyBillWave, FaPlus, FaQuestion, FaRectangleList, FaRotateRight, FaTrophy, FaUsers, FaXmark } from 'react-icons/fa6';
 import { boardData, formatMoney, getTilePosition } from './components/constants';
 import BoardTile from './components/BoardTile';
 import CardRevealModal from './components/CardRevealModal';
 import Dice3D from './components/Dice3D';
 import ModalTileInfo from './components/ModalTileInfo';
-import { applyRoll, buildOnTile, buyPendingProperty, canBuildOnTile, canStartTrade, createInitialGameState, endTurn, executeTrade, finalizeAuction, getPlayerAssets, hydrateSavedState, payJailBail, resetGame, resolvePendingCard, skipPendingProperty, startPendingPropertyAuction, submitAuctionBid, withdrawFromAuction } from './game/engine.js';
+import { applyRoll, buildOnTile, buyPendingProperty, canBuildOnTile, canStartTrade, createInitialGameState, declineAuctionInvitation, endTurn, executeTrade, finalizeAuction, getPlayerAssets, hydrateSavedState, joinAuctionInvitation, payJailBail, resetGame, resolveAuctionInvitation, resolvePendingCard, skipPendingProperty, startPendingPropertyAuction, submitAuctionBid, withdrawFromAuction } from './game/engine.js';
 import { getTokenTheme } from './game/tokens.js';
 
 const STORAGE_KEY = 'monopoly-web-local-v5';
@@ -19,6 +19,9 @@ const SOUND_FILES = {
   moneyGain: '/sounds/money-gain.mp3',
   moneyLoss: '/sounds/money-loss.mp3',
   jailHit: '/sounds/jail-hit.mp3',
+  auctionBid: '/sounds/auction-bid.mp3',
+  auctionWithdraw: '/sounds/auction-withdraw.mp3',
+  auctionWin: '/sounds/auction-win.mp3',
 };
 
 const JAIL_BAIL_AMOUNT = 50;
@@ -301,7 +304,7 @@ function EventLog({ entries, players }) {
   );
 }
 
-function PendingPrompt({ pendingTile, currentPlayer, onBuy, onSkip, onAuction, boardRect }) {
+function PendingPrompt({ pendingTile, currentPlayer, onBuy, onSkip, onAuction, boardRect, auctionDisabled = false }) {
   if (!pendingTile || !currentPlayer) return null;
   return (
     <ModalTileInfo
@@ -312,13 +315,75 @@ function PendingPrompt({ pendingTile, currentPlayer, onBuy, onSkip, onAuction, b
       boardRect={boardRect}
       mode="pending"
       subtitle={`فرصت خرید برای بازیکن ${currentPlayer.playerId}`}
-      note="این ملک را می‌توانی بخری، از آن بگذری، یا وارد مزایده‌ی عمومی کنی."
+      note={auctionDisabled ? 'مزایده برای این فرصت خرید قبلاً امتحان شده و فعلاً غیرفعال است؛ می‌توانی ملک را بخری یا از خرید آن بگذری.' : 'این ملک را می‌توانی بخری، از آن بگذری، یا وارد مزایده‌ی عمومی کنی.'}
       actions={[
         { key: 'buy', label: 'خرید ملک', onClick: onBuy, variant: 'success' },
         { key: 'skip', label: 'رد کردن', onClick: onSkip, variant: 'neutral' },
-        { key: 'auction', label: 'شروع مزایده', onClick: onAuction, variant: 'warning' },
+        { key: 'auction', label: auctionDisabled ? 'مزایده غیرفعال' : 'شروع مزایده', onClick: auctionDisabled ? undefined : onAuction, variant: 'warning', disabled: auctionDisabled },
       ]}
     />
+  );
+}
+
+function AuctionInviteModal({ pendingInvite, players, nowMs, onJoin, onDecline }) {
+  if (!pendingInvite) return null;
+  const tile = boardData[pendingInvite.tileIndex];
+  const remainingMs = Math.max(0, pendingInvite.endsAt - nowMs);
+  const secondsLeft = Math.ceil(remainingMs / 1000);
+  const candidates = players.filter((player) => pendingInvite.candidatePlayerIds.includes(player.playerId));
+  const joined = new Set(pendingInvite.joinedPlayerIds || []);
+  const declined = new Set(pendingInvite.declinedPlayerIds || []);
+  const decidedCount = joined.size + declined.size;
+
+  return (
+    <div className="fixed inset-0 z-[2290] flex items-center justify-center bg-[#5a3d2b]/35 px-4" dir="rtl">
+      <div className="w-[min(96vw,820px)] overflow-hidden rounded-[34px] border border-[#c59b74] bg-[linear-gradient(180deg,#fbf4ea_0%,#f0ddc5_100%)] shadow-[0_26px_70px_rgba(95,67,43,0.24)]">
+        <div className="border-b border-[#d7b895] bg-[linear-gradient(180deg,#fff8ef_0%,#efd9bd_100%)] px-5 py-4 text-[#5a3d2b]">
+          <div className="flex items-center justify-between gap-4 max-md:flex-col max-md:items-start">
+            <div>
+              <div className="inline-flex items-center gap-2 rounded-full border border-[#d8b58f] bg-white/55 px-3 py-1 text-[11px] font-black text-[#8a6648]">
+                <FaHandshake /> دعوت به مزایده
+              </div>
+              <div className="mt-3 whitespace-pre-line text-[28px] leading-none font-black text-[#4f3524]">{tile.name}</div>
+              <div className="mt-2 text-sm font-bold text-[#7d5e45]">قیمت شروع {formatMoney(pendingInvite.openingBid)} است. هر بازیکن تا پایان تایمر وضعیت خودش را مشخص می‌کند.</div>
+            </div>
+            <div className="rounded-[22px] border border-[#d4b390] bg-white/60 px-4 py-3 text-center text-[#5a3d2b]">
+              <div className="text-[11px] font-black text-[#8b6b51]">زمان تصمیم</div>
+              <div className="mt-1 text-[30px] font-black leading-none">{secondsLeft}</div>
+              <div className="mt-1 text-[10px] font-bold text-[#9a7a61]">{decidedCount}/{candidates.length}</div>
+            </div>
+          </div>
+        </div>
+
+        <div className="grid gap-3 p-5 md:grid-cols-2">
+          {candidates.map((player) => {
+            const hasJoined = joined.has(player.playerId);
+            const hasDeclined = declined.has(player.playerId);
+            const decided = hasJoined || hasDeclined;
+            return (
+              <div key={player.playerId} className={`rounded-[24px] border p-4 shadow-[0_12px_28px_rgba(95,67,43,0.12)] ${hasJoined ? 'border-[#b4cf9a] bg-[linear-gradient(145deg,#f5fbef_0%,#dceccc_100%)]' : hasDeclined ? 'border-[#d9b0a8] bg-[linear-gradient(145deg,#fff7f3_0%,#efd6ce_100%)]' : 'border-[#d2b08d] bg-[linear-gradient(145deg,#fcf6ed_0%,#f1dfc6_100%)]'}`}>
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <div className="text-sm font-black text-[#5a3d2b]">بازیکن {player.playerId}</div>
+                    <div className="mt-1 text-xs font-bold text-[#8b6b51]">موجودی: {formatMoney(player.money)}</div>
+                  </div>
+                  {hasJoined ? <span className="rounded-full bg-[#d9e9cf] px-2.5 py-1 text-[11px] font-black text-[#365235]">شرکت می‌کند</span> : null}
+                  {hasDeclined ? <span className="rounded-full bg-[#f0ddd5] px-2.5 py-1 text-[11px] font-black text-[#70423b]">شرکت نمی‌کند</span> : null}
+                </div>
+                <div className="mt-4 grid grid-cols-2 gap-2">
+                  <button type="button" onClick={() => onJoin(player.playerId)} disabled={decided} className={`inline-flex items-center justify-center gap-2 rounded-2xl border px-3 py-3 text-xs font-black transition ${decided ? 'cursor-not-allowed border-[#d9c7b2] bg-white/35 text-[#9a8068]' : 'border-[#b8cf9d] bg-[linear-gradient(180deg,#e8f4df_0%,#cfe5bf_100%)] text-[#365235] active:scale-[0.985]'}`}>
+                    <FaCheck /> شرکت می‌کنم
+                  </button>
+                  <button type="button" onClick={() => onDecline(player.playerId)} disabled={decided} className={`inline-flex items-center justify-center gap-2 rounded-2xl border px-3 py-3 text-xs font-black transition ${decided ? 'cursor-not-allowed border-[#d9c7b2] bg-white/35 text-[#9a8068]' : 'border-[#dfb5ad] bg-[linear-gradient(180deg,#f7e7e2_0%,#ebc9c1_100%)] text-[#70423b] active:scale-[0.985]'}`}>
+                    <FaBan /> نمی‌خواهم
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -349,20 +414,45 @@ function AuctionModal({ pendingAuction, players, nowMs, onBid, onWithdraw }) {
   const secondsLeft = Math.ceil(remainingMs / 1000);
   const minimumBid = pendingAuction.highestBidderId ? pendingAuction.currentBid + 1 : pendingAuction.openingBid;
   const eligiblePlayers = players.filter((player) => pendingAuction.eligiblePlayerIds.includes(player.playerId));
+  const isAwarding = pendingAuction.auctionStatus === 'awarding' && pendingAuction.awardedWinnerId;
+  const incrementSteps = [1, 20, 50, 100];
+
+  const setBidValue = (playerId, nextValue) => {
+    setBidInputs((current) => ({ ...current, [playerId]: String(Math.max(0, Number(nextValue) || 0)) }));
+  };
+
+  const nudgeBid = (playerId, delta) => {
+    setBidInputs((current) => {
+      const currentValue = Number(current[playerId] || minimumBid) || minimumBid;
+      return { ...current, [playerId]: String(Math.max(minimumBid, currentValue + delta)) };
+    });
+  };
 
   return (
     <div className="fixed inset-0 z-[2300] flex items-center justify-center bg-[#5a3d2b]/35 px-4" dir="rtl">
-      <div className="w-[min(96vw,860px)] overflow-hidden rounded-[34px] border border-[#c59b74] bg-[linear-gradient(180deg,#fbf4ea_0%,#f0ddc5_100%)] shadow-[0_26px_70px_rgba(95,67,43,0.24)]">
-        <div className={`border-b-4 px-5 py-4 ${tile.style?.stripe || 'bg-[#e7cfb0]'} ${tile.style?.text || 'text-[#5a3d2b]'} ${tile.style?.border || 'border-[#9b7350]'}`}>
+      <div className={`relative w-[min(96vw,900px)] overflow-hidden rounded-[34px] border border-[#c59b74] bg-[linear-gradient(180deg,#fbf4ea_0%,#f0ddc5_100%)] shadow-[0_26px_70px_rgba(95,67,43,0.24)] ${isAwarding ? 'auction-awarding-glow' : ''}`}>
+        {isAwarding ? (
+          <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-[radial-gradient(circle_at_center,rgba(235,196,104,0.22),transparent_38%)]">
+            <div className="animate-auction-win rounded-[34px] border border-[#d5b267] bg-[linear-gradient(180deg,#fff8dd_0%,#f1d899_100%)] px-8 py-6 text-center text-[#6b4d1f] shadow-[0_22px_60px_rgba(129,88,28,0.22)]">
+              <div className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-white/55 text-3xl"><FaTrophy /></div>
+              <div className="mt-3 text-2xl font-black">بازیکن {pendingAuction.awardedWinnerId} برنده مزایده شد!</div>
+              <div className="mt-2 text-sm font-bold">خرید با {formatMoney(pendingAuction.awardedAmount || pendingAuction.currentBid)} ثبت می‌شود...</div>
+            </div>
+          </div>
+        ) : null}
+
+        <div className="border-b border-[#d7b895] bg-[linear-gradient(180deg,#fff8ef_0%,#efd9bd_100%)] px-5 py-4 text-[#5a3d2b]">
           <div className="flex items-center justify-between gap-4 max-md:flex-col max-md:items-start">
             <div>
-              <div className="text-xs font-black opacity-80">مزایده عمومی</div>
-              <div className="mt-1 whitespace-pre-line text-[28px] leading-none font-black">{tile.name}</div>
-              <div className="mt-2 text-sm font-bold opacity-85">شروع از {formatMoney(pendingAuction.openingBid)} • هر پیشنهاد تازه، تایمر را دوباره روی {Math.round((pendingAuction.durationMs || 12000) / 1000)} ثانیه می‌گذارد.</div>
+              <div className="inline-flex items-center gap-2 rounded-full border border-[#d8b58f] bg-white/55 px-3 py-1 text-[11px] font-black text-[#8a6648]">
+                <FaCoins /> مزایده عمومی
+              </div>
+              <div className="mt-3 whitespace-pre-line text-[28px] leading-none font-black text-[#4f3524]">{tile.name}</div>
+              <div className="mt-2 text-sm font-bold text-[#7d5e45]">قیمت شروع {formatMoney(pendingAuction.openingBid)} است. هر پیشنهاد معتبر، تایمر را روی {Math.round((pendingAuction.durationMs || 12000) / 1000)} ثانیه برمی‌گرداند.</div>
             </div>
-            <div className="rounded-[22px] border border-black/10 bg-white/55 px-4 py-3 text-center text-[#5a3d2b]">
-              <div className="text-[11px] font-black opacity-70">زمان باقی‌مانده</div>
-              <div className="mt-1 text-[28px] font-black leading-none">{secondsLeft}</div>
+            <div className="rounded-[22px] border border-[#d4b390] bg-white/60 px-4 py-3 text-center text-[#5a3d2b]">
+              <div className="text-[11px] font-black text-[#8b6b51]">{isAwarding ? 'ثبت نتیجه' : 'زمان باقی‌مانده'}</div>
+              <div className="mt-1 text-[30px] font-black leading-none">{secondsLeft}</div>
             </div>
           </div>
         </div>
@@ -371,22 +461,27 @@ function AuctionModal({ pendingAuction, players, nowMs, onBid, onWithdraw }) {
           <div className="rounded-[22px] border border-[#d3b08a] bg-[linear-gradient(180deg,#fffaf3_0%,#f4e5d2_100%)] p-4 text-sm leading-7 text-[#6b503a]">
             <div>کمترین پیشنهاد فعلی: <span className="font-black text-[#9d6b2f]">{formatMoney(minimumBid)}</span></div>
             <div>پیشنهاد برتر: {pendingAuction.highestBidderId ? <span className="font-black text-emerald-800">بازیکن {pendingAuction.highestBidderId} با {formatMoney(pendingAuction.currentBid)}</span> : <span className="font-black text-[#5a3d2b]">هنوز پیشنهادی ثبت نشده است</span>}</div>
-            <div className="mt-1 text-xs text-[#8b6b51]">هر بازیکن می‌تواند پیشنهاد جدید بدهد یا عقب‌نشینی کند. پیشنهاد پایین‌تر از قیمت فعلی پذیرفته نمی‌شود.</div>
+            <div className="mt-1 text-xs text-[#8b6b51]">پیشتاز تا وقتی نفر دیگری پیشنهاد بالاتر ندهد، نمی‌تواند پیشنهاد تازه بدهد یا عقب‌نشینی کند.</div>
           </div>
 
           <div className="grid gap-3 md:grid-cols-2">
             {eligiblePlayers.map((player) => {
               const withdrawn = pendingAuction.withdrawnPlayerIds?.includes(player.playerId);
               const isLeader = pendingAuction.highestBidderId === player.playerId;
-              const theme = player.theme || getTokenTheme(player.tokenId);
               const suggested = bidInputs[player.playerId] ?? String(minimumBid);
               const numericBid = Number(suggested) || 0;
               const insufficient = numericBid > player.money || player.money < minimumBid;
+              const isDisabled = withdrawn || isLeader || isAwarding || player.bankrupt;
+              const cardClass = withdrawn
+                ? 'border-[#d9b0a8] bg-[radial-gradient(circle_at_top_left,rgba(255,255,255,0.72),transparent_36%),linear-gradient(145deg,#fff4ef_0%,#ecd4cc_100%)] opacity-80'
+                : isLeader
+                  ? 'border-[#c4d9aa] bg-[radial-gradient(circle_at_top_left,rgba(232,245,219,0.95),transparent_42%),linear-gradient(145deg,#fbf8ee_0%,#e4efd8_100%)] shadow-[0_0_0_4px_rgba(191,215,174,0.22),0_12px_28px_rgba(95,67,43,0.14)]'
+                  : 'border-[#d2b08d] bg-[linear-gradient(145deg,#fcf6ed_0%,#f1dfc6_100%)]';
               return (
-                <div key={player.playerId} className={`rounded-[24px] border p-4 shadow-[0_12px_28px_rgba(95,67,43,0.14)] ${withdrawn ? 'border-[#d9a39d]' : 'border-[#d2b08d]'}`} style={{ background: withdrawn ? 'repeating-linear-gradient(135deg, rgba(255,255,255,0.54) 0px, rgba(255,255,255,0.54) 10px, rgba(241,196,190,0.62) 10px, rgba(241,196,190,0.62) 20px), linear-gradient(145deg,#fff7f3 0%,#efd2cc 100%)' : 'linear-gradient(145deg,#fcf6ed 0%,#f1dfc6 100%)', color: '#5a3d2b' }}>
+                <div key={player.playerId} className={`rounded-[24px] border p-4 shadow-[0_12px_28px_rgba(95,67,43,0.14)] transition ${cardClass}`}>
                   <div className="flex items-center justify-between gap-3">
                     <div>
-                      <div className="text-sm font-black">بازیکن {player.playerId}</div>
+                      <div className="text-sm font-black text-[#5a3d2b]">بازیکن {player.playerId}</div>
                       <div className="mt-1 text-xs font-bold text-[#8b6b51]">موجودی: {formatMoney(player.money)}</div>
                     </div>
                     <div className="flex flex-wrap items-center gap-2 text-[11px] font-black">
@@ -398,28 +493,37 @@ function AuctionModal({ pendingAuction, players, nowMs, onBid, onWithdraw }) {
                   <div className="mt-4 grid grid-cols-[1fr_auto] gap-2">
                     <input
                       value={suggested}
-                      onChange={(event) => setBidInputs((current) => ({ ...current, [player.playerId]: event.target.value.replace(/[^\d]/g, '') }))}
-                      disabled={withdrawn || player.bankrupt}
+                      onChange={(event) => setBidValue(player.playerId, event.target.value.replace(/[^\d]/g, ''))}
+                      disabled={isDisabled}
                       className="w-full rounded-2xl border border-[#d3b08a] bg-white/80 px-4 py-3 text-sm font-black text-[#5a3d2b] outline-none disabled:cursor-not-allowed disabled:bg-white/40"
                       placeholder={String(minimumBid)}
                     />
                     <button
                       type="button"
                       onClick={() => onBid(player.playerId, Number(suggested) || 0)}
-                      disabled={withdrawn || insufficient || player.bankrupt}
-                      className={`rounded-2xl px-4 py-3 text-sm font-black transition ${withdrawn || insufficient || player.bankrupt ? 'cursor-not-allowed bg-white/45 text-[#8b6b51]/70' : 'bg-[linear-gradient(180deg,#d4e7c8_0%,#aacd9f_100%)] text-[#365235] active:scale-[0.985]'}`}
+                      disabled={isDisabled || insufficient}
+                      className={`rounded-2xl px-4 py-3 text-sm font-black transition ${isDisabled || insufficient ? 'cursor-not-allowed bg-white/45 text-[#8b6b51]/70' : 'bg-[linear-gradient(180deg,#d4e7c8_0%,#aacd9f_100%)] text-[#365235] active:scale-[0.985]'}`}
                     >
                       ثبت پیشنهاد
                     </button>
                   </div>
 
+                  <div className="mt-2 grid grid-cols-4 gap-1.5">
+                    {incrementSteps.map((step) => (
+                      <button key={`plus-${step}`} type="button" onClick={() => nudgeBid(player.playerId, step)} disabled={isDisabled} className="rounded-xl border border-[#d0ae8a] bg-white/48 px-2 py-1.5 text-[11px] font-black text-[#5a3d2b] disabled:cursor-not-allowed disabled:opacity-45"><FaPlus className="inline" />{step}</button>
+                    ))}
+                    {incrementSteps.map((step) => (
+                      <button key={`minus-${step}`} type="button" onClick={() => nudgeBid(player.playerId, -step)} disabled={isDisabled} className="rounded-xl border border-[#d0ae8a] bg-white/36 px-2 py-1.5 text-[11px] font-black text-[#70423b] disabled:cursor-not-allowed disabled:opacity-45"><FaMinus className="inline" />{step}</button>
+                    ))}
+                  </div>
+
                   <div className="mt-3 flex items-center justify-between gap-3">
-                    <div className="text-xs font-bold text-[#8b6b51]">{withdrawn ? 'دیگر در این مزایده شرکت نمی‌کند.' : insufficient ? 'برای این قیمت پول کافی ندارد.' : `پیشنهاد بعدی از ${formatMoney(minimumBid)} به بالا`}</div>
+                    <div className="text-xs font-bold text-[#8b6b51]">{isLeader ? 'فعلاً پیشتاز است؛ باید منتظر پیشنهاد دیگران بماند.' : withdrawn ? 'دیگر در این مزایده شرکت نمی‌کند.' : insufficient ? 'برای این قیمت پول کافی ندارد.' : `پیشنهاد بعدی از ${formatMoney(minimumBid)} به بالا`}</div>
                     <button
                       type="button"
                       onClick={() => onWithdraw(player.playerId)}
-                      disabled={withdrawn || player.bankrupt}
-                      className={`rounded-2xl border px-3 py-2 text-xs font-black transition ${withdrawn || player.bankrupt ? 'cursor-not-allowed border-black/10 bg-white/35 text-[#8b6b51]/70' : 'border-[#d0ae8a] bg-[linear-gradient(180deg,#f3dfd8_0%,#e8c3bc_100%)] text-[#70423b] active:scale-[0.985]'}`}
+                      disabled={isDisabled}
+                      className={`rounded-2xl border px-3 py-2 text-xs font-black transition ${isDisabled ? 'cursor-not-allowed border-black/10 bg-white/35 text-[#8b6b51]/70' : 'border-[#d0ae8a] bg-[linear-gradient(180deg,#f3dfd8_0%,#e8c3bc_100%)] text-[#70423b] active:scale-[0.985]'}`}
                     >
                       عقب‌نشینی
                     </button>
@@ -440,7 +544,7 @@ const CenterDeck = forwardRef(function CenterDeck({ type }, ref) {
   const accent = isChance ? 'from-amber-100 via-[#fff8e7] to-[#f2dfb5] border-[#d7b365] text-[#6b4d1f]' : 'from-sky-100 via-[#f3fbff] to-[#d5ebf3] border-[#90b8c9] text-[#355a6a]';
   const woodShadow = isChance ? 'shadow-[0_18px_30px_rgba(169,117,49,0.20)]' : 'shadow-[0_18px_30px_rgba(93,132,145,0.18)]';
   return (
-    <div ref={ref} className={`relative h-[20%] w-[25%] min-h-[92px] min-w-[150px] ${woodShadow}`}>
+    <div ref={ref} className={`relative h-[20%] w-[25%] min-h-[100px] min-w-[200px] ${woodShadow}`}>
       <div className="absolute inset-0 rounded-[22px] border-[3px] border-[#8b613e] bg-[linear-gradient(180deg,#c79b71_0%,#9f734e_100%)] shadow-[inset_0_1px_0_rgba(255,255,255,0.24)]" />
       <div className={`absolute inset-[5px] flex flex-col items-center justify-center rounded-[18px] border bg-gradient-to-br ${accent} px-3 py-2 text-center shadow-[inset_0_1px_0_rgba(255,255,255,0.45)]`}>
         <div className="grid h-8 w-8 place-items-center rounded-xl border border-black/10 bg-white/55 text-sm shadow-sm"><Icon /></div>
@@ -581,6 +685,7 @@ export default function App() {
   const audioContextRef = useRef(null);
   const soundBuffersRef = useRef({});
   const soundAvailabilityRef = useRef({});
+  const auctionAwardSoundRef = useRef(null);
 
   const prefersReducedMotion = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   const activePlayer = gameState.players[gameState.currentPlayerIndex];
@@ -666,18 +771,28 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (gameState.pending?.type !== 'auction') return undefined;
+    if (gameState.pending?.type !== 'auction' && gameState.pending?.type !== 'auctionInvite') return undefined;
     setAuctionNow(Date.now());
     const tickerId = window.setInterval(() => setAuctionNow(Date.now()), 250);
     const remaining = Math.max(0, gameState.pending.endsAt - Date.now());
     const timeoutId = window.setTimeout(() => {
-      commitGameState(finalizeAuction(gameState));
+      commitGameState(gameState.pending?.type === 'auctionInvite' ? resolveAuctionInvitation(gameState) : finalizeAuction(gameState));
     }, remaining + 20);
     return () => {
       window.clearInterval(tickerId);
       window.clearTimeout(timeoutId);
     };
   }, [gameState, gameState.pending?.type, gameState.pending?.endsAt]);
+
+  useEffect(() => {
+    const pending = gameState.pending;
+    if (pending?.type !== 'auction' || pending.auctionStatus !== 'awarding' || !pending.awardedWinnerId) return;
+    const signal = `${pending.tileIndex}-${pending.awardedWinnerId}-${pending.awardedAmount}-${pending.awardedAt || pending.endsAt}`;
+    if (auctionAwardSoundRef.current === signal) return;
+    auctionAwardSoundRef.current = signal;
+    playAuctionWinSound();
+    triggerStatusBurst(`بازیکن ${pending.awardedWinnerId} برنده مزایده شد!`, 'success');
+  }, [gameState.pending?.type, gameState.pending?.auctionStatus, gameState.pending?.awardedWinnerId, gameState.pending?.awardedAt]);
 
   const ensureAudioContext = async () => {
     if (typeof window === 'undefined' || prefersReducedMotion) return null;
@@ -793,6 +908,31 @@ export default function App() {
     synthTone([
       { from: 280, to: 180, duration: 0.11, peak: 0.04, type: 'square' },
       { from: 160, to: 120, duration: 0.13, peak: 0.028, type: 'triangle', delay: 0.06 },
+    ]);
+  };
+
+  const playAuctionBidSound = () => {
+    if (playBufferedSound('auctionBid', { volume: 0.22 })) return;
+    synthTone([
+      { from: 620, to: 820, duration: 0.11, peak: 0.026, type: 'triangle' },
+      { from: 840, to: 1060, duration: 0.12, peak: 0.022, type: 'triangle', delay: 0.06 },
+    ]);
+  };
+
+  const playAuctionWithdrawSound = () => {
+    if (playBufferedSound('auctionWithdraw', { volume: 0.2 })) return;
+    synthTone([
+      { from: 460, to: 300, duration: 0.13, peak: 0.026, type: 'triangle' },
+      { from: 330, to: 220, duration: 0.14, peak: 0.02, type: 'sine', delay: 0.06 },
+    ]);
+  };
+
+  const playAuctionWinSound = () => {
+    if (playBufferedSound('auctionWin', { volume: 0.25 })) return;
+    synthTone([
+      { from: 520, to: 760, duration: 0.12, peak: 0.032, type: 'triangle' },
+      { from: 780, to: 1120, duration: 0.15, peak: 0.03, type: 'triangle', delay: 0.08 },
+      { from: 1040, to: 1320, duration: 0.18, peak: 0.026, type: 'triangle', delay: 0.18 },
     ]);
   };
 
@@ -994,12 +1134,36 @@ export default function App() {
     setTradeOpen(false);
   };
 
-  const handleAuctionBid = (playerId, amount) => {
-    commitGameState(submitAuctionBid(gameState, playerId, amount));
+  const handleAuctionJoin = async (playerId) => {
+    await ensureAudioContext();
+    const nextState = joinAuctionInvitation(gameState, playerId);
+    if (nextState !== gameState) playBuyPromptSound();
+    commitGameState(nextState);
   };
 
-  const handleAuctionWithdraw = (playerId) => {
-    commitGameState(withdrawFromAuction(gameState, playerId));
+  const handleAuctionDecline = async (playerId) => {
+    await ensureAudioContext();
+    const nextState = declineAuctionInvitation(gameState, playerId);
+    if (nextState !== gameState) playAuctionWithdrawSound();
+    commitGameState(nextState);
+  };
+
+  const handleAuctionBid = async (playerId, amount) => {
+    await ensureAudioContext();
+    const previousHistoryLength = gameState.pending?.bidHistory?.length || 0;
+    const nextState = submitAuctionBid(gameState, playerId, amount);
+    const nextHistoryLength = nextState.pending?.bidHistory?.length || 0;
+    if (nextHistoryLength > previousHistoryLength) playAuctionBidSound();
+    commitGameState(nextState);
+  };
+
+  const handleAuctionWithdraw = async (playerId) => {
+    await ensureAudioContext();
+    const previousWithdrawnLength = gameState.pending?.withdrawnPlayerIds?.length || 0;
+    const nextState = withdrawFromAuction(gameState, playerId);
+    const nextWithdrawnLength = nextState.pending?.withdrawnPlayerIds?.length || 0;
+    if (nextWithdrawnLength > previousWithdrawnLength) playAuctionWithdrawSound();
+    commitGameState(nextState);
   };
 
   const boardSize = useMemo(() => {
@@ -1212,6 +1376,7 @@ export default function App() {
                   onSkip={() => commitGameState(skipPendingProperty(gameState))}
                   onAuction={() => commitGameState(startPendingPropertyAuction(gameState))}
                   boardRect={boardRect}
+                  auctionDisabled={Boolean(gameState.pending?.auctionDisabled)}
                 />
               ) : null}
             </div>
@@ -1262,6 +1427,7 @@ export default function App() {
       </DrawerPanel>
 
       <TradeModal isOpen={tradeOpen} activePlayer={activePlayer} players={gameState.players} getAssetsForPlayer={getAssetsForPlayer} onClose={() => setTradeOpen(false)} onConfirm={handleTradeConfirm} />
+      <AuctionInviteModal pendingInvite={gameState.pending?.type === 'auctionInvite' ? gameState.pending : null} players={gameState.players} nowMs={auctionNow} onJoin={handleAuctionJoin} onDecline={handleAuctionDecline} />
       <AuctionModal pendingAuction={gameState.pending?.type === 'auction' ? gameState.pending : null} players={gameState.players} nowMs={auctionNow} onBid={handleAuctionBid} onWithdraw={handleAuctionWithdraw} />
       <CardRevealModal card={cardReveal?.card || null} isOpen={Boolean(cardReveal)} onClose={handleCardRevealClose} originRect={cardReveal?.originRect || null} boardRect={boardRect} lockedUntil={cardReveal?.lockedUntil || 0} />
       <ModalTileInfo key={activeTile ? `${activeTile.type}-${activeTile.name}` : 'tile-empty'} tile={activeTile} isOpen={Boolean(activeTile)} onClose={() => { setActiveTile(null); setActiveTileRect(null); }} originRect={activeTileRect} boardRect={boardRect} />

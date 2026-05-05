@@ -3,8 +3,10 @@ import { boardData, boardLength, PURCHASEABLE_TYPES, getGroupTileIndexes } from 
 import { chanceCards, chestCards } from './cards.js';
 
 const MAX_LOG = 16;
-const AUCTION_OPENING_BID = 10;
+const AUCTION_JOIN_DURATION_MS = 15000;
 const AUCTION_DURATION_MS = 12000;
+const AUCTION_OPENING_BID = 10;
+const AUCTION_AWARD_DISPLAY_MS = 3000;
 const JAIL_BAIL_AMOUNT = 50;
 const JAIL_FREE_RELEASE_AFTER_FAILED_ROLLS = 3;
 
@@ -122,6 +124,106 @@ const getAuctionLeader = (pending, players) => {
     .sort((a, b) => a.amount - b.amount || a.at - b.at);
   const best = history.at(-1);
   return best ? { currentBid: best.amount, highestBidderId: best.playerId } : { currentBid: 0, highestBidderId: null };
+};
+
+const getAuctionOpeningBid = (tile) => {
+  const basePrice = Number(tile?.price) || AUCTION_OPENING_BID + 10;
+  return Math.max(1, basePrice - 10);
+};
+
+const getAuctionActivePlayerIds = (pending, players) => {
+  if (!pending || pending.type !== 'auction') return [];
+  const withdrawn = new Set(pending.withdrawnPlayerIds || []);
+  return (pending.eligiblePlayerIds || []).filter((playerId) => {
+    const player = players.find((entry) => entry.playerId === playerId);
+    return player && !player.bankrupt && !withdrawn.has(playerId);
+  });
+};
+
+const announceAuctionAward = (state) => {
+  const pending = state.pending;
+  if (!pending || pending.type !== 'auction') return false;
+  if (pending.auctionStatus === 'awarding') return true;
+
+  const leader = getAuctionLeader(pending, state.players);
+  const winner = state.players.find((player) => player.playerId === leader.highestBidderId && !player.bankrupt);
+  const amount = leader.currentBid;
+  if (!winner || !leader.highestBidderId || !amount || winner.money < amount) return false;
+
+  pending.currentBid = amount;
+  pending.highestBidderId = leader.highestBidderId;
+  pending.auctionStatus = 'awarding';
+  pending.awardedWinnerId = leader.highestBidderId;
+  pending.awardedAmount = amount;
+  pending.awardedAt = Date.now();
+  pending.endsAt = Date.now() + AUCTION_AWARD_DISPLAY_MS;
+
+  const tile = boardData[pending.tileIndex];
+  appendLog(state, createLogEntry(`بازیکن ${leader.highestBidderId} مزایده‌ی ${tile.name.replace(/\n/g, ' ')} را با ${amount}$ برد.`, 'success', { playerId: leader.highestBidderId, moneyAmount: amount, reason: 'برد مزایده' }));
+  return true;
+};
+
+const restoreBuyPromptAfterAuctionInvite = (state, pending, reasonText = null) => {
+  const tile = boardData[pending.tileIndex];
+  state.pending = {
+    type: 'buy',
+    tileIndex: pending.tileIndex,
+    playerId: pending.initiatedByPlayerId,
+    price: tile.price,
+    auctionDisabled: true,
+  };
+  state.phase = 'awaitEndTurn';
+  if (reasonText) appendLog(state, createLogEntry(reasonText, 'notice', { playerId: pending.initiatedByPlayerId }));
+  return state;
+};
+
+const createAuctionFromInvite = (state) => {
+  const pending = state.pending;
+  if (!pending || pending.type !== 'auctionInvite') return state;
+
+  const joinedPlayerIds = (pending.joinedPlayerIds || []).filter((playerId) => {
+    const player = state.players.find((entry) => entry.playerId === playerId);
+    return player && !player.bankrupt && player.money >= pending.openingBid;
+  });
+
+  const tile = boardData[pending.tileIndex];
+  if (joinedPlayerIds.length <= 1) {
+    const onlyInitiatorJoined = joinedPlayerIds.length === 1 && joinedPlayerIds[0] === pending.initiatedByPlayerId;
+    return restoreBuyPromptAfterAuctionInvite(
+      state,
+      pending,
+      onlyInitiatorJoined
+        ? `بازیکن دیگری وارد مزایده‌ی ${tile.name.replace(/\n/g, ' ')} نشد؛ فرصت خرید برای بازیکن ${pending.initiatedByPlayerId} دوباره فعال شد.`
+        : `مزایده‌ی ${tile.name.replace(/\n/g, ' ')} بدون شرکت‌کننده کافی لغو شد.`,
+    );
+  }
+
+  state.pending = {
+    type: 'auction',
+    tileIndex: pending.tileIndex,
+    initiatedByPlayerId: pending.initiatedByPlayerId,
+    openingBid: pending.openingBid,
+    currentBid: 0,
+    highestBidderId: null,
+    eligiblePlayerIds: joinedPlayerIds,
+    withdrawnPlayerIds: [],
+    bidHistory: [],
+    durationMs: AUCTION_DURATION_MS,
+    endsAt: Date.now() + AUCTION_DURATION_MS,
+    auctionStatus: 'bidding',
+  };
+  state.phase = 'awaitEndTurn';
+  appendLog(state, createLogEntry(`مزایده‌ی ${tile.name.replace(/\n/g, ' ')} با ${joinedPlayerIds.length} بازیکن شروع شد.`, 'auction', { playerId: pending.initiatedByPlayerId }));
+  return state;
+};
+
+const maybeResolveAuctionInvite = (state) => {
+  const pending = state.pending;
+  if (!pending || pending.type !== 'auctionInvite') return state;
+  const joined = new Set(pending.joinedPlayerIds || []);
+  const declined = new Set(pending.declinedPlayerIds || []);
+  const everyoneDecided = (pending.candidatePlayerIds || []).every((playerId) => joined.has(playerId) || declined.has(playerId));
+  return everyoneDecided ? createAuctionFromInvite(state) : state;
 };
 
 const createPlayerPaymentLog = (fromPlayerId, toPlayerId, amount, reason = 'پرداخت') =>
@@ -563,42 +665,75 @@ export const startPendingPropertyAuction = (state) => {
   const tileState = getTileState(nextState, tileIndex);
   if (tileState.ownerPlayerId) return nextState;
 
-  const eligiblePlayerIds = nextState.players
-    .filter((player) => !player.bankrupt && player.money >= AUCTION_OPENING_BID)
+  const openingBid = getAuctionOpeningBid(tile);
+  const candidatePlayerIds = nextState.players
+    .filter((player) => !player.bankrupt && player.money >= openingBid)
     .map((player) => player.playerId);
 
-  if (!eligiblePlayerIds.length) {
+  if (!candidatePlayerIds.length) {
     appendLog(nextState, createLogEntry(`برای ${tile.name.replace(/\n/g, ' ')} هیچ خریداری در مزایده پیدا نشد.`, 'warning', { playerId: currentPlayer(nextState).playerId }));
     beginPostRollPhase(nextState, nextState.extraTurnQueued);
     return nextState;
   }
 
+  const initiatorId = currentPlayer(nextState).playerId;
+  const normalizedCandidateIds = candidatePlayerIds.includes(initiatorId) ? candidatePlayerIds : [initiatorId, ...candidatePlayerIds];
+
   nextState.pending = {
-    type: 'auction',
+    type: 'auctionInvite',
     tileIndex,
-    initiatedByPlayerId: currentPlayer(nextState).playerId,
-    openingBid: AUCTION_OPENING_BID,
-    currentBid: 0,
-    highestBidderId: null,
-    bidHistory: [],
-    withdrawnPlayerIds: [],
-    eligiblePlayerIds,
-    durationMs: AUCTION_DURATION_MS,
-    endsAt: Date.now() + AUCTION_DURATION_MS,
+    initiatedByPlayerId: initiatorId,
+    openingBid,
+    candidatePlayerIds: normalizedCandidateIds,
+    joinedPlayerIds: [initiatorId],
+    declinedPlayerIds: [],
+    durationMs: AUCTION_JOIN_DURATION_MS,
+    endsAt: Date.now() + AUCTION_JOIN_DURATION_MS,
   };
   nextState.phase = 'awaitEndTurn';
-  appendLog(nextState, createLogEntry(`مزایده برای ${tile.name.replace(/\n/g, ' ')} با قیمت شروع ${AUCTION_OPENING_BID}$ آغاز شد.`, 'auction', { playerId: currentPlayer(nextState).playerId }));
+  appendLog(nextState, createLogEntry(`دعوت مزایده برای ${tile.name.replace(/\n/g, ' ')} با قیمت شروع ${openingBid}$ ارسال شد.`, 'auction', { playerId: currentPlayer(nextState).playerId }));
   return nextState;
+};
+
+export const joinAuctionInvitation = (state, playerId) => {
+  const nextState = cloneState(state);
+  if (!nextState.pending || nextState.pending.type !== 'auctionInvite') return nextState;
+  const pending = nextState.pending;
+  if (!pending.candidatePlayerIds.includes(playerId)) return nextState;
+  if ((pending.joinedPlayerIds || []).includes(playerId) || (pending.declinedPlayerIds || []).includes(playerId)) return nextState;
+
+  pending.joinedPlayerIds = [...(pending.joinedPlayerIds || []), playerId];
+  appendLog(nextState, createLogEntry(`بازیکن ${playerId} برای مزایده‌ی ${boardData[pending.tileIndex].name.replace(/\n/g, ' ')} اعلام آمادگی کرد.`, 'auction', { playerId }));
+  return maybeResolveAuctionInvite(nextState);
+};
+
+export const declineAuctionInvitation = (state, playerId) => {
+  const nextState = cloneState(state);
+  if (!nextState.pending || nextState.pending.type !== 'auctionInvite') return nextState;
+  const pending = nextState.pending;
+  if (!pending.candidatePlayerIds.includes(playerId)) return nextState;
+  if ((pending.joinedPlayerIds || []).includes(playerId) || (pending.declinedPlayerIds || []).includes(playerId)) return nextState;
+
+  pending.declinedPlayerIds = [...(pending.declinedPlayerIds || []), playerId];
+  appendLog(nextState, createLogEntry(`بازیکن ${playerId} در مزایده‌ی ${boardData[pending.tileIndex].name.replace(/\n/g, ' ')} شرکت نکرد.`, 'notice', { playerId }));
+  return maybeResolveAuctionInvite(nextState);
+};
+
+export const resolveAuctionInvitation = (state) => {
+  const nextState = cloneState(state);
+  if (!nextState.pending || nextState.pending.type !== 'auctionInvite') return nextState;
+  return createAuctionFromInvite(nextState);
 };
 
 export const submitAuctionBid = (state, playerId, amount) => {
   const nextState = cloneState(state);
-  if (!nextState.pending || nextState.pending.type !== 'auction') return nextState;
+  if (!nextState.pending || nextState.pending.type !== 'auction' || nextState.pending.auctionStatus === 'awarding') return nextState;
 
   const bidder = nextState.players.find((player) => player.playerId === playerId && !player.bankrupt);
   if (!bidder) return nextState;
   if (!nextState.pending.eligiblePlayerIds.includes(playerId)) return nextState;
   if ((nextState.pending.withdrawnPlayerIds || []).includes(playerId)) return nextState;
+  if (nextState.pending.highestBidderId === playerId) return nextState;
 
   const minimumBid = nextState.pending.highestBidderId ? nextState.pending.currentBid + 1 : nextState.pending.openingBid;
   const safeAmount = Math.max(0, Number(amount) || 0);
@@ -614,15 +749,26 @@ export const submitAuctionBid = (state, playerId, amount) => {
 
 export const withdrawFromAuction = (state, playerId) => {
   const nextState = cloneState(state);
-  if (!nextState.pending || nextState.pending.type !== 'auction') return nextState;
+  if (!nextState.pending || nextState.pending.type !== 'auction' || nextState.pending.auctionStatus === 'awarding') return nextState;
   if (!nextState.pending.eligiblePlayerIds.includes(playerId)) return nextState;
   if ((nextState.pending.withdrawnPlayerIds || []).includes(playerId)) return nextState;
+  if (nextState.pending.highestBidderId === playerId) return nextState;
 
   nextState.pending.withdrawnPlayerIds = [...(nextState.pending.withdrawnPlayerIds || []), playerId];
   const leader = getAuctionLeader(nextState.pending, nextState.players);
   nextState.pending.currentBid = leader.currentBid;
   nextState.pending.highestBidderId = leader.highestBidderId;
   appendLog(nextState, createLogEntry(`بازیکن ${playerId} از مزایده‌ی ${boardData[nextState.pending.tileIndex].name.replace(/\n/g, ' ')} عقب‌نشینی کرد.`, 'notice', { playerId }));
+
+  const activeIds = getAuctionActivePlayerIds(nextState.pending, nextState.players);
+  if (!leader.highestBidderId && activeIds.length === 0) {
+    appendLog(nextState, createLogEntry(`مزایده‌ی ${boardData[nextState.pending.tileIndex].name.replace(/\n/g, ' ')} بدون پیشنهاد تمام شد.`, 'warning', { playerId: currentPlayer(nextState).playerId }));
+    beginPostRollPhase(nextState, nextState.extraTurnQueued);
+    return nextState;
+  }
+  if (leader.highestBidderId && activeIds.length === 1 && activeIds[0] === leader.highestBidderId) {
+    announceAuctionAward(nextState);
+  }
   return nextState;
 };
 
@@ -632,19 +778,27 @@ export const finalizeAuction = (state) => {
 
   const tileIndex = nextState.pending.tileIndex;
   const tile = boardData[tileIndex];
-  const leader = getAuctionLeader(nextState.pending, nextState.players);
-  const winner = nextState.players.find((player) => player.playerId === leader.highestBidderId && !player.bankrupt);
 
-  if (!winner || !leader.currentBid || winner.money < leader.currentBid) {
+  if (nextState.pending.auctionStatus !== 'awarding') {
+    if (announceAuctionAward(nextState)) return nextState;
     appendLog(nextState, createLogEntry(`مزایده‌ی ${tile.name.replace(/\n/g, ' ')} بدون برنده تمام شد.`, 'warning', { playerId: currentPlayer(nextState).playerId }));
     beginPostRollPhase(nextState, nextState.extraTurnQueued);
     return nextState;
   }
 
-  winner.money -= leader.currentBid;
+  const winner = nextState.players.find((player) => player.playerId === nextState.pending.awardedWinnerId && !player.bankrupt);
+  const amount = nextState.pending.awardedAmount || nextState.pending.currentBid;
+
+  if (!winner || !amount || winner.money < amount) {
+    appendLog(nextState, createLogEntry(`مزایده‌ی ${tile.name.replace(/\n/g, ' ')} بدون برنده تمام شد.`, 'warning', { playerId: currentPlayer(nextState).playerId }));
+    beginPostRollPhase(nextState, nextState.extraTurnQueued);
+    return nextState;
+  }
+
+  winner.money -= amount;
   if (!winner.propertyIds.includes(tileIndex)) winner.propertyIds.push(tileIndex);
   setTileState(nextState, tileIndex, { ownerPlayerId: winner.playerId, houses: 0, hotel: false });
-  appendLog(nextState, createLogEntry(`ملک ${tile.name.replace(/\n/g, ' ')} در مزایده با مبلغ ${leader.currentBid}$ به بازیکن ${winner.playerId} فروخته شد.`, 'purchase', { playerId: winner.playerId, moneyDelta: -leader.currentBid, moneyAmount: leader.currentBid, reason: 'مزایده' }));
+  appendLog(nextState, createLogEntry(`ملک ${tile.name.replace(/\n/g, ' ')} در مزایده با مبلغ ${amount}$ به بازیکن ${winner.playerId} فروخته شد.`, 'purchase', { playerId: winner.playerId, moneyDelta: -amount, moneyAmount: amount, reason: 'مزایده' }));
   beginPostRollPhase(nextState, nextState.extraTurnQueued);
   return nextState;
 };
@@ -760,13 +914,26 @@ export const hydrateSavedState = (savedState) => {
   if (!Array.isArray(savedState.players) || typeof savedState.playerCount !== 'number') return null;
 
   let normalizedPending = savedState.pending || null;
+  if (normalizedPending?.type === 'auctionInvite') {
+    const tile = boardData[normalizedPending.tileIndex];
+    normalizedPending = {
+      ...normalizedPending,
+      openingBid: normalizedPending.openingBid || getAuctionOpeningBid(tile),
+      durationMs: normalizedPending.durationMs || AUCTION_JOIN_DURATION_MS,
+      endsAt: normalizedPending.endsAt || (Date.now() + (normalizedPending.durationMs || AUCTION_JOIN_DURATION_MS)),
+      candidatePlayerIds: Array.isArray(normalizedPending.candidatePlayerIds) ? normalizedPending.candidatePlayerIds : [],
+      joinedPlayerIds: Array.from(new Set([normalizedPending.initiatedByPlayerId, ...(Array.isArray(normalizedPending.joinedPlayerIds) ? normalizedPending.joinedPlayerIds : [])].filter(Boolean))),
+      declinedPlayerIds: Array.isArray(normalizedPending.declinedPlayerIds) ? normalizedPending.declinedPlayerIds : [],
+    };
+  }
   if (normalizedPending?.type === 'auction') {
     const leader = getAuctionLeader(normalizedPending, savedState.players || []);
+    const tile = boardData[normalizedPending.tileIndex];
     normalizedPending = {
       ...normalizedPending,
       currentBid: leader.currentBid,
       highestBidderId: leader.highestBidderId,
-      openingBid: normalizedPending.openingBid || AUCTION_OPENING_BID,
+      openingBid: normalizedPending.openingBid || getAuctionOpeningBid(tile),
       durationMs: normalizedPending.durationMs || AUCTION_DURATION_MS,
       endsAt: normalizedPending.endsAt || (Date.now() + (normalizedPending.durationMs || AUCTION_DURATION_MS)),
       bidHistory: Array.isArray(normalizedPending.bidHistory) ? normalizedPending.bidHistory : [],

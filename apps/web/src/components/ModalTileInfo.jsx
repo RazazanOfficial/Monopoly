@@ -179,10 +179,10 @@ export default function ModalTileInfo({ tile, isOpen, onClose, originRect, board
         rentRows: [
           { label: "اجاره پایه", value: rents[0], icon: FaMoneyBillWave },
           { label: "اجاره با ست", value: rents[0] ? rents[0] * 2 : null, icon: FaCoins },
-          { label: "خانه ۱", value: rents[1], icon: FaHome },
-          { label: "خانه ۲", value: rents[2], icon: FaHome },
-          { label: "خانه ۳", value: rents[3], icon: FaHome },
-          { label: "خانه ۴", value: rents[4], icon: FaHome },
+          { label: "1 خانه", value: rents[1], icon: FaHome },
+          { label: "2 خانه", value: rents[2], icon: FaHome },
+          { label: "3 خانه", value: rents[3], icon: FaHome },
+          { label: "هتل", value: rents[4], icon: FaHotel },
         ],
         profitRows: [
           { label: "سود هر خانه", value: tile.houseProfit, icon: FaCoins },
@@ -388,7 +388,7 @@ export default function ModalTileInfo({ tile, isOpen, onClose, originRect, board
                 {actions.map((action) => {
                   const ActionIcon = actionIcons[action.key] || FaCoins;
                   return (
-                    <button key={action.key || action.label} type="button" onClick={action.onClick} className={`tile-modal-action-btn tile-modal-action-btn--${action.variant || 'neutral'}`}>
+                    <button key={action.key || action.label} type="button" onClick={action.disabled ? undefined : action.onClick} disabled={Boolean(action.disabled)} className={`tile-modal-action-btn tile-modal-action-btn--${action.variant || 'neutral'} ${action.disabled ? 'tile-modal-action-btn--disabled' : ''}`}>
                       <span className="tile-modal-action-btn__watermark" aria-hidden="true"><ActionIcon /></span>
                       <span className="tile-modal-action-btn__mainIcon" aria-hidden="true"><ActionIcon /></span>
                       <span className="tile-modal-action-btn__label">{action.label}</span>

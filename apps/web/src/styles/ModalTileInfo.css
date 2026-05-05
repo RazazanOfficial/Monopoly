@@ -10,8 +10,8 @@
 }
 
 .tile-modal-overlay.visible {
-  background: rgba(90, 61, 43, 0.34);
-  backdrop-filter: blur(0.2px) saturate(135%);
+  background: rgba(110, 92, 81, 0.13);
+  backdrop-filter: blur(0.2px) saturate(115%);
   opacity: 1;
 }
 
@@ -529,4 +529,16 @@
   .tile-modal-actions {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
+
+.tile-modal-action-btn--disabled {
+  cursor: not-allowed;
+  opacity: 0.62;
+  filter: grayscale(0.18) saturate(0.82);
+  box-shadow: none;
+}
+
+.tile-modal-action-btn--disabled:hover {
+  filter: grayscale(0.18) saturate(0.82);
+  box-shadow: none;
 }
