@@ -5,8 +5,8 @@ import { chanceCards, chestCards } from './cards.js';
 const MAX_LOG = 16;
 const AUCTION_JOIN_DURATION_MS = 15000;
 const AUCTION_DURATION_MS = 12000;
-const AUCTION_OPENING_BID = 10;
 const AUCTION_AWARD_DISPLAY_MS = 3000;
+const BUY_PROMPT_DURATION_MS = 20000;
 const JAIL_BAIL_AMOUNT = 50;
 const JAIL_FREE_RELEASE_AFTER_FAILED_ROLLS = 3;
 
@@ -70,6 +70,16 @@ const maybeDeclareWinner = (state) => {
 
 const currentPlayer = (state) => state.players[state.currentPlayerIndex];
 
+const createBuyPending = (tileIndex, playerId, price, options = {}) => ({
+  type: 'buy',
+  tileIndex,
+  playerId,
+  price,
+  auctionDisabled: Boolean(options.auctionDisabled),
+  durationMs: BUY_PROMPT_DURATION_MS,
+  endsAt: Date.now() + BUY_PROMPT_DURATION_MS,
+});
+
 const getTileState = (state, tileIndex) => state.ownership[tileIndex] || { ownerPlayerId: null, houses: 0, hotel: false };
 
 const setTileState = (state, tileIndex, next) => {
@@ -126,6 +136,7 @@ const getAuctionLeader = (pending, players) => {
   return best ? { currentBid: best.amount, highestBidderId: best.playerId } : { currentBid: 0, highestBidderId: null };
 };
 
+
 const getAuctionOpeningBid = (tile) => {
   const basePrice = Number(tile?.price) || AUCTION_OPENING_BID + 10;
   return Math.max(1, basePrice - 10);
@@ -165,13 +176,7 @@ const announceAuctionAward = (state) => {
 
 const restoreBuyPromptAfterAuctionInvite = (state, pending, reasonText = null) => {
   const tile = boardData[pending.tileIndex];
-  state.pending = {
-    type: 'buy',
-    tileIndex: pending.tileIndex,
-    playerId: pending.initiatedByPlayerId,
-    price: tile.price,
-    auctionDisabled: true,
-  };
+  state.pending = createBuyPending(pending.tileIndex, pending.initiatedByPlayerId, tile.price, { auctionDisabled: true });
   state.phase = 'awaitEndTurn';
   if (reasonText) appendLog(state, createLogEntry(reasonText, 'notice', { playerId: pending.initiatedByPlayerId }));
   return state;
@@ -335,7 +340,7 @@ const resolvePurchasableTile = (state, tileIndex, diceSum, extraTurn) => {
 
   if (!tileState.ownerPlayerId) {
     if (player.money >= tile.price) {
-      state.pending = { type: 'buy', tileIndex, playerId: player.playerId, price: tile.price };
+      state.pending = createBuyPending(tileIndex, player.playerId, tile.price);
       state.extraTurnQueued = extraTurn;
       state.phase = 'awaitEndTurn';
       appendLog(state, createLogEntry(`بازیکن ${player.playerId} روی ${tile.name.replace(/\n/g, ' ')} فرود آمد و می‌تواند آن را بخرد.`, 'notice', { playerId: player.playerId }));
@@ -677,15 +682,13 @@ export const startPendingPropertyAuction = (state) => {
   }
 
   const initiatorId = currentPlayer(nextState).playerId;
-  const normalizedCandidateIds = candidatePlayerIds.includes(initiatorId) ? candidatePlayerIds : [initiatorId, ...candidatePlayerIds];
-
   nextState.pending = {
     type: 'auctionInvite',
     tileIndex,
     initiatedByPlayerId: initiatorId,
     openingBid,
-    candidatePlayerIds: normalizedCandidateIds,
-    joinedPlayerIds: [initiatorId],
+    candidatePlayerIds,
+    joinedPlayerIds: candidatePlayerIds.includes(initiatorId) ? [initiatorId] : [],
     declinedPlayerIds: [],
     durationMs: AUCTION_JOIN_DURATION_MS,
     endsAt: Date.now() + AUCTION_JOIN_DURATION_MS,
@@ -914,6 +917,16 @@ export const hydrateSavedState = (savedState) => {
   if (!Array.isArray(savedState.players) || typeof savedState.playerCount !== 'number') return null;
 
   let normalizedPending = savedState.pending || null;
+  if (normalizedPending?.type === 'buy') {
+    const tile = boardData[normalizedPending.tileIndex];
+    normalizedPending = {
+      ...normalizedPending,
+      price: normalizedPending.price ?? tile?.price ?? 0,
+      durationMs: normalizedPending.durationMs || BUY_PROMPT_DURATION_MS,
+      endsAt: normalizedPending.endsAt || (Date.now() + (normalizedPending.durationMs || BUY_PROMPT_DURATION_MS)),
+      auctionDisabled: Boolean(normalizedPending.auctionDisabled),
+    };
+  }
   if (normalizedPending?.type === 'auctionInvite') {
     const tile = boardData[normalizedPending.tileIndex];
     normalizedPending = {
@@ -922,7 +935,7 @@ export const hydrateSavedState = (savedState) => {
       durationMs: normalizedPending.durationMs || AUCTION_JOIN_DURATION_MS,
       endsAt: normalizedPending.endsAt || (Date.now() + (normalizedPending.durationMs || AUCTION_JOIN_DURATION_MS)),
       candidatePlayerIds: Array.isArray(normalizedPending.candidatePlayerIds) ? normalizedPending.candidatePlayerIds : [],
-      joinedPlayerIds: Array.from(new Set([normalizedPending.initiatedByPlayerId, ...(Array.isArray(normalizedPending.joinedPlayerIds) ? normalizedPending.joinedPlayerIds : [])].filter(Boolean))),
+      joinedPlayerIds: Array.isArray(normalizedPending.joinedPlayerIds) ? normalizedPending.joinedPlayerIds : [],
       declinedPlayerIds: Array.isArray(normalizedPending.declinedPlayerIds) ? normalizedPending.declinedPlayerIds : [],
     };
   }

@@ -304,8 +304,14 @@ function EventLog({ entries, players }) {
   );
 }
 
-function PendingPrompt({ pendingTile, currentPlayer, onBuy, onSkip, onAuction, boardRect, auctionDisabled = false }) {
+function PendingPrompt({ pendingTile, pendingBuy, currentPlayer, nowMs, onBuy, onSkip, onAuction, boardRect }) {
   if (!pendingTile || !currentPlayer) return null;
+  const remainingMs = Math.max(0, (pendingBuy?.endsAt || 0) - nowMs);
+  const secondsLeft = Math.ceil(remainingMs / 1000);
+  const durationMs = pendingBuy?.durationMs || 20000;
+  const progress = Math.max(0, Math.min(100, (remainingMs / durationMs) * 100));
+  const auctionDisabled = Boolean(pendingBuy?.auctionDisabled);
+
   return (
     <ModalTileInfo
       tile={pendingTile}
@@ -315,11 +321,19 @@ function PendingPrompt({ pendingTile, currentPlayer, onBuy, onSkip, onAuction, b
       boardRect={boardRect}
       mode="pending"
       subtitle={`فرصت خرید برای بازیکن ${currentPlayer.playerId}`}
-      note={auctionDisabled ? 'مزایده برای این فرصت خرید قبلاً امتحان شده و فعلاً غیرفعال است؛ می‌توانی ملک را بخری یا از خرید آن بگذری.' : 'این ملک را می‌توانی بخری، از آن بگذری، یا وارد مزایده‌ی عمومی کنی.'}
+      note={`۲۰ ثانیه فرصت خرید داری؛ پایان زمان یعنی رد خودکار ملک.`}
+      footer={(
+        <div className="tile-buy-timer">
+          <div className="tile-buy-timer__text">زمان: <span>{secondsLeft}</span> ثانیه</div>
+          <div className="tile-buy-timer__bar">
+            <div className="tile-buy-timer__fill" style={{ width: `${progress}%` }} />
+          </div>
+        </div>
+      )}
       actions={[
         { key: 'buy', label: 'خرید ملک', onClick: onBuy, variant: 'success' },
         { key: 'skip', label: 'رد کردن', onClick: onSkip, variant: 'neutral' },
-        { key: 'auction', label: auctionDisabled ? 'مزایده غیرفعال' : 'شروع مزایده', onClick: auctionDisabled ? undefined : onAuction, variant: 'warning', disabled: auctionDisabled },
+        { key: 'auction', label: auctionDisabled ? 'مزایده غیرفعال' : 'شروع مزایده', onClick: onAuction, variant: 'warning', disabled: auctionDisabled },
       ]}
     />
   );
@@ -771,12 +785,23 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (gameState.pending?.type !== 'auction' && gameState.pending?.type !== 'auctionInvite') return undefined;
+    const timedPendingTypes = new Set(['auction', 'auctionInvite', 'buy']);
+    if (!timedPendingTypes.has(gameState.pending?.type) || !gameState.pending?.endsAt) return undefined;
     setAuctionNow(Date.now());
     const tickerId = window.setInterval(() => setAuctionNow(Date.now()), 250);
     const remaining = Math.max(0, gameState.pending.endsAt - Date.now());
     const timeoutId = window.setTimeout(() => {
-      commitGameState(gameState.pending?.type === 'auctionInvite' ? resolveAuctionInvitation(gameState) : finalizeAuction(gameState));
+      if (gameState.pending?.type === 'auctionInvite') {
+        commitGameState(resolveAuctionInvitation(gameState));
+        return;
+      }
+      if (gameState.pending?.type === 'auction') {
+        commitGameState(finalizeAuction(gameState));
+        return;
+      }
+      if (gameState.pending?.type === 'buy') {
+        commitGameState(skipPendingProperty(gameState));
+      }
     }, remaining + 20);
     return () => {
       window.clearInterval(tickerId);
@@ -1371,12 +1396,13 @@ export default function App() {
               {gameState.pending?.type === 'buy' ? (
                 <PendingPrompt
                   pendingTile={pendingTile}
+                  pendingBuy={gameState.pending}
                   currentPlayer={activePlayer}
+                  nowMs={auctionNow}
                   onBuy={() => commitGameState(buyPendingProperty(gameState))}
                   onSkip={() => commitGameState(skipPendingProperty(gameState))}
                   onAuction={() => commitGameState(startPendingPropertyAuction(gameState))}
                   boardRect={boardRect}
-                  auctionDisabled={Boolean(gameState.pending?.auctionDisabled)}
                 />
               ) : null}
             </div>

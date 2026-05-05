@@ -100,7 +100,7 @@ const getSpecialHint = (tile) => {
   return "این یک خانه‌ی ویژه است و جدول خرید/اجاره‌ی ملکی ندارد.";
 };
 
-export default function ModalTileInfo({ tile, isOpen, onClose, originRect, boardRect, mode = 'info', subtitle = null, note = null, actions = [] }) {
+export default function ModalTileInfo({ tile, isOpen, onClose, originRect, boardRect, mode = 'info', subtitle = null, note = null, footer = null, actions = [] }) {
   const [animate, setAnimate] = useState(false);
   const closeTimerRef = useRef(null);
   const rafRef = useRef(null);
@@ -266,7 +266,7 @@ export default function ModalTileInfo({ tile, isOpen, onClose, originRect, board
             </button>
           ) : null}
 
-          <div className="tile-modal-content">
+          <div className={`tile-modal-content ${isPendingMode ? 'tile-modal-content--compact' : ''}`}>
             <div className={`tile-modal-header ${accentBorder}`}>
               <div className="tile-modal-header__title-wrap">
                 <h2 className="tile-modal-title">{tile?.name}</h2>
@@ -383,12 +383,15 @@ export default function ModalTileInfo({ tile, isOpen, onClose, originRect, board
                 </div>
               </div>
             )}
+            {footer}
+
             {actions.length ? (
               <div className="tile-modal-actions">
                 {actions.map((action) => {
                   const ActionIcon = actionIcons[action.key] || FaCoins;
+                  const isDisabled = Boolean(action.disabled);
                   return (
-                    <button key={action.key || action.label} type="button" onClick={action.disabled ? undefined : action.onClick} disabled={Boolean(action.disabled)} className={`tile-modal-action-btn tile-modal-action-btn--${action.variant || 'neutral'} ${action.disabled ? 'tile-modal-action-btn--disabled' : ''}`}>
+                    <button key={action.key || action.label} type="button" onClick={isDisabled ? undefined : action.onClick} disabled={isDisabled} aria-disabled={isDisabled} className={`tile-modal-action-btn tile-modal-action-btn--${action.variant || 'neutral'}`}>
                       <span className="tile-modal-action-btn__watermark" aria-hidden="true"><ActionIcon /></span>
                       <span className="tile-modal-action-btn__mainIcon" aria-hidden="true"><ActionIcon /></span>
                       <span className="tile-modal-action-btn__label">{action.label}</span>

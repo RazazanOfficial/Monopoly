@@ -531,14 +531,96 @@
   }
 }
 
-.tile-modal-action-btn--disabled {
-  cursor: not-allowed;
-  opacity: 0.62;
-  filter: grayscale(0.18) saturate(0.82);
-  box-shadow: none;
+
+.tile-buy-timer {
+  margin-top: 2px;
+  border: 1px solid #d7b695;
+  background: rgba(255,255,255,0.52);
+  border-radius: 18px;
+  padding: 8px 10px;
+  text-align: center;
+  font-size: 0.78rem;
+  font-weight: 900;
+  color: #6b503a;
 }
 
-.tile-modal-action-btn--disabled:hover {
-  filter: grayscale(0.18) saturate(0.82);
-  box-shadow: none;
+.tile-buy-timer__text span {
+  color: #9d6b2f;
+  font-size: 0.95rem;
+}
+
+.tile-buy-timer__bar {
+  margin-top: 6px;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #dfcfb6;
+}
+
+.tile-buy-timer__fill {
+  height: 100%;
+  border-radius: 999px;
+  background: #b88a5c;
+  transition: width 0.2s ease;
+}
+
+.tile-modal-content--compact {
+  gap: 8px;
+  padding: 14px 14px 12px;
+  overflow: visible;
+}
+
+.tile-modal-content--compact .tile-modal-header {
+  padding: 14px 8px 8px;
+}
+
+.tile-modal-content--compact .tile-modal-section {
+  gap: 6px;
+}
+
+.tile-modal-content--compact .tile-modal-note {
+  display: none;
+}
+
+.tile-modal-content--compact .tile-modal-rentrow {
+  min-height: 44px;
+  padding: 7px 9px;
+}
+
+.tile-modal-content--compact .tile-modal-actions {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.tile-modal-content--compact .tile-modal-actions > :last-child:nth-child(odd) {
+  grid-column: auto;
+}
+
+.tile-modal-content--compact .tile-modal-action-btn {
+  min-height: 48px;
+  padding: 9px 10px;
+  border-radius: 16px;
+  font-size: 0.82rem;
+  gap: 7px;
+}
+
+.tile-modal-content--compact .tile-modal-action-btn__watermark {
+  font-size: 2rem;
+  bottom: -10px;
+}
+
+@media (max-width: 640px) {
+  .tile-modal-content--compact .tile-modal-actions {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .tile-modal-content--compact .tile-modal-action-btn {
+    min-height: 46px;
+    padding: 8px 7px;
+    font-size: 0.74rem;
+  }
+
+  .tile-modal-content--compact .tile-modal-action-btn__mainIcon {
+    display: none;
+  }
 }
