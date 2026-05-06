@@ -6,23 +6,28 @@ import { getReadableTokenTextColor, hexToRgba } from '../../utils/color.js';
 export default function AuctionModal({ pendingAuction, players, nowMs, onBid, onWithdraw }) {
   const [bidInputs, setBidInputs] = useState({});
 
+  const withdrawnKey = (pendingAuction?.withdrawnPlayerIds || []).join('|');
+
   useEffect(() => {
-    if (!pendingAuction) return;
-    const nextMinimum = (pendingAuction.highestBidderId ? pendingAuction.currentBid + 1 : pendingAuction.openingBid) || 1;
-    setBidInputs((current) => {
-      const next = { ...current };
-      players.forEach((player) => {
-        if (player.bankrupt) return;
-        if (pendingAuction.withdrawnPlayerIds?.includes(player.playerId)) {
-          next[player.playerId] = '';
-          return;
-        }
-        const currentValue = Number(next[player.playerId] || 0);
-        if (!currentValue || currentValue <= pendingAuction.currentBid) next[player.playerId] = String(nextMinimum);
+    if (!pendingAuction) return undefined;
+    const syncId = window.setTimeout(() => {
+      const nextMinimum = (pendingAuction.highestBidderId ? pendingAuction.currentBid + 1 : pendingAuction.openingBid) || 1;
+      setBidInputs((current) => {
+        const next = { ...current };
+        players.forEach((player) => {
+          if (player.bankrupt) return;
+          if (pendingAuction.withdrawnPlayerIds?.includes(player.playerId)) {
+            next[player.playerId] = '';
+            return;
+          }
+          const currentValue = Number(next[player.playerId] || 0);
+          if (!currentValue || currentValue <= pendingAuction.currentBid) next[player.playerId] = String(nextMinimum);
+        });
+        return next;
       });
-      return next;
-    });
-  }, [pendingAuction?.currentBid, pendingAuction?.highestBidderId, pendingAuction?.openingBid, pendingAuction?.withdrawnPlayerIds?.join('|'), players]);
+    }, 0);
+    return () => window.clearTimeout(syncId);
+  }, [pendingAuction, players, withdrawnKey]);
 
   if (!pendingAuction) return null;
 

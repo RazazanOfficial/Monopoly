@@ -2,6 +2,7 @@ import { ALL_TOKENS, PLAYER_COUNTS, STARTING_MONEY, PASS_GO_AMOUNT, JAIL_POSITIO
 import { boardData, boardLength, PURCHASEABLE_TYPES, getGroupTileIndexes } from './board.js';
 import { chanceCards, chestCards } from './cards.js';
 
+const AUCTION_OPENING_BID = 10;
 const AUCTION_JOIN_DURATION_MS = 15000;
 const AUCTION_DURATION_MS = 12000;
 const AUCTION_AWARD_DISPLAY_MS = 3000;

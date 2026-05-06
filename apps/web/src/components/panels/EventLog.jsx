@@ -30,7 +30,7 @@ export default function EventLog({ entries, players }) {
               <div className="flex flex-wrap items-center gap-2">
                 {sourcePlayer ? <span>بازیکن {sourcePlayer.playerId}</span> : <span>رویداد بازی</span>}
                 {targetPlayer ? <span>→ بازیکن {targetPlayer.playerId}</span> : null}
-                {entry.reason ? <span className="rounded-full bg-red/20 px-2 py-0.5">{entry.reason}</span> : null}
+                {entry.reason ? <span className="rounded-full bg-back/20 px-2 py-0.5">{entry.reason}</span> : null}
               </div>
             </div>
             <div className="mt-1">

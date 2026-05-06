@@ -51,11 +51,6 @@ const isLightHex = (hex) => {
 };
 
 const getReadableTokenTextColor = (theme) => (isLightHex(theme?.bg) ? '#0f172a' : '#ffffff');
-const getMoneyHighlightClass = (amount, useDarkText) => {
-  if (amount == null) return useDarkText ? 'text-slate-950' : 'text-white';
-  if (amount >= 0) return useDarkText ? 'text-emerald-800' : 'text-emerald-300';
-  return useDarkText ? 'text-rose-800' : 'text-rose-300';
-};
 
 const FALLBACK_LOG_REASONS = {
   info: 'شروع نوبت',
@@ -90,37 +85,6 @@ const formatJalaliLogDate = (timestamp) => {
 };
 
 
-const getPendingRows = (tile) => {
-  if (!tile) return [];
-  if (tile.type === 'property') {
-    return [
-      { label: 'اجاره پایه', value: tile.rentTable?.[0] },
-      { label: 'اجاره با ست', value: tile.rentTable?.[0] ? tile.rentTable[0] * 2 : null },
-      { label: 'خانه ۱', value: tile.rentTable?.[1] },
-      { label: 'خانه ۲', value: tile.rentTable?.[2] },
-      { label: 'خانه ۳', value: tile.rentTable?.[3] },
-      { label: 'هتل', value: tile.rentTable?.[4] },
-      { type: 'divider', label: 'درآمد مالک' },
-      { label: 'سود هر خانه', value: tile.houseProfit, money: true },
-      { label: 'سود هر هتل', value: tile.hotelProfit, money: true },
-    ];
-  }
-  if (tile.type === 'railroad') {
-    return [
-      { label: '۱ ایستگاه', value: tile.rentTable?.[0] },
-      { label: '۲ ایستگاه', value: tile.rentTable?.[1] },
-      { label: '۳ ایستگاه', value: tile.rentTable?.[2] },
-      { label: '۴ ایستگاه', value: tile.rentTable?.[3] },
-    ];
-  }
-  if (tile.type === 'utility') {
-    return [
-      { label: '۱ شرکت خدماتی', value: '۴× عدد تاس' },
-      { label: '۲ شرکت خدماتی', value: '۱۰× عدد تاس' },
-    ];
-  }
-  return [];
-};
 
 const hexToRgba = (hex, alpha) => {
   const safe = (hex || '#111827').replace('#', '');
@@ -202,7 +166,6 @@ function MoneyText({ amount }) {
 
 function PlayerSummaryCard({ player, isCurrent = false }) {
   const theme = player.theme || getTokenTheme(player.tokenId);
-  const textColor = getReadableTokenTextColor(theme);
   return (
     <div
       dir="rtl"
@@ -232,22 +195,22 @@ function PlayerSummaryCard({ player, isCurrent = false }) {
 
 function AssetsAccordion({ players, getAssetsForPlayer, onBuild, activePlayerId }) {
   const [openIds, setOpenIds] = useState([]);
-
-  useEffect(() => {
-    setOpenIds((current) => current.filter((playerId) => players.some((player) => player.playerId === playerId)));
-  }, [players]);
+  const visiblePlayerIds = useMemo(() => new Set(players.map((player) => player.playerId)), [players]);
+  const visibleOpenIds = useMemo(() => openIds.filter((playerId) => visiblePlayerIds.has(playerId)), [openIds, visiblePlayerIds]);
 
   const toggleOpen = (playerId) => {
-    setOpenIds((current) => (current.includes(playerId) ? current.filter((id) => id !== playerId) : [...current, playerId]));
+    setOpenIds((current) => {
+      const normalized = current.filter((id) => visiblePlayerIds.has(id));
+      return normalized.includes(playerId) ? normalized.filter((id) => id !== playerId) : [...normalized, playerId];
+    });
   };
 
   return (
     <div className="space-y-3" dir="rtl">
       {players.map((player) => {
         const theme = player.theme || getTokenTheme(player.tokenId);
-        const textColor = getReadableTokenTextColor(theme);
         const assets = getAssetsForPlayer(player.playerId);
-        const isOpen = openIds.includes(player.playerId);
+        const isOpen = visibleOpenIds.includes(player.playerId);
         return (
           <div key={player.playerId} className="overflow-hidden rounded-[24px] border border-[#d2b18d] bg-[linear-gradient(180deg,#fcf7ef_0%,#f0dfc7_100%)] shadow-[0_8px_22px_rgba(95,67,43,0.12)]">
             <button
@@ -297,9 +260,8 @@ function AssetsAccordion({ players, getAssetsForPlayer, onBuild, activePlayerId 
   );
 }
 
-function HighlightedLogText({ entry, useDarkText = false }) {
+function HighlightedLogText({ entry }) {
   const text = entry.text || '';
-  const amountColor = getMoneyHighlightClass(entry.moneyDelta, useDarkText);
   const pattern = /(بازیکن\s*)(\d+)|(\$?\d+\$?)/g;
   const nodes = [];
   let lastIndex = 0;
@@ -333,10 +295,6 @@ function EventLog({ entries, players }) {
   const safePage = Math.min(page, totalPages);
   const pagedEntries = (entries || []).slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
 
-  useEffect(() => {
-    setPage((current) => Math.min(current, totalPages));
-  }, [totalPages]);
-
   return (
     <div className="flex h-full min-h-0 flex-col gap-3" dir="rtl">
       <div className="min-h-0 flex-1 space-y-2 overflow-y-auto pl-1 pr-1">
@@ -356,7 +314,7 @@ function EventLog({ entries, players }) {
                 <span className="shrink-0 rounded-full bg-white/45 px-2 py-0.5 text-[10px] font-black text-[#5a3d2b]">{formatJalaliLogDate(entry.at)}</span>
               </div>
               <div className="mt-1">
-                <HighlightedLogText entry={entry} useDarkText={surface.useDarkText} />
+                <HighlightedLogText entry={entry} />
               </div>
             </div>
           );
@@ -486,23 +444,28 @@ function AuctionInviteModal({ pendingInvite, players, nowMs, onJoin, onDecline }
 function AuctionModal({ pendingAuction, players, nowMs, onBid, onWithdraw }) {
   const [bidInputs, setBidInputs] = useState({});
 
+  const withdrawnKey = (pendingAuction?.withdrawnPlayerIds || []).join('|');
+
   useEffect(() => {
-    if (!pendingAuction) return;
-    const nextMinimum = (pendingAuction.highestBidderId ? pendingAuction.currentBid + 1 : pendingAuction.openingBid) || 1;
-    setBidInputs((current) => {
-      const next = { ...current };
-      players.forEach((player) => {
-        if (player.bankrupt) return;
-        if (pendingAuction.withdrawnPlayerIds?.includes(player.playerId)) {
-          next[player.playerId] = '';
-          return;
-        }
-        const currentValue = Number(next[player.playerId] || 0);
-        if (!currentValue || currentValue <= pendingAuction.currentBid) next[player.playerId] = String(nextMinimum);
+    if (!pendingAuction) return undefined;
+    const syncId = window.setTimeout(() => {
+      const nextMinimum = (pendingAuction.highestBidderId ? pendingAuction.currentBid + 1 : pendingAuction.openingBid) || 1;
+      setBidInputs((current) => {
+        const next = { ...current };
+        players.forEach((player) => {
+          if (player.bankrupt) return;
+          if (pendingAuction.withdrawnPlayerIds?.includes(player.playerId)) {
+            next[player.playerId] = '';
+            return;
+          }
+          const currentValue = Number(next[player.playerId] || 0);
+          if (!currentValue || currentValue <= pendingAuction.currentBid) next[player.playerId] = String(nextMinimum);
+        });
+        return next;
       });
-      return next;
-    });
-  }, [pendingAuction?.currentBid, pendingAuction?.highestBidderId, pendingAuction?.openingBid, pendingAuction?.withdrawnPlayerIds?.join('|'), players]);
+    }, 0);
+    return () => window.clearTimeout(syncId);
+  }, [pendingAuction, players, withdrawnKey]);
 
   if (!pendingAuction) return null;
   const tile = boardData[pendingAuction.tileIndex];
@@ -651,7 +614,7 @@ const CenterDeck = forwardRef(function CenterDeck({ type }, ref) {
 });
 
 function TradeModal({ isOpen, activePlayer, players, getAssetsForPlayer, onClose, onConfirm }) {
-  const targets = players.filter((player) => player.playerId !== activePlayer.playerId && !player.bankrupt);
+  const targets = useMemo(() => players.filter((player) => player.playerId !== activePlayer.playerId && !player.bankrupt), [players, activePlayer.playerId]);
   const [targetPlayerId, setTargetPlayerId] = useState(targets[0]?.playerId ?? null);
   const [offerCash, setOfferCash] = useState('');
   const [requestCash, setRequestCash] = useState('');
@@ -659,13 +622,16 @@ function TradeModal({ isOpen, activePlayer, players, getAssetsForPlayer, onClose
   const [requestPropertyIds, setRequestPropertyIds] = useState([]);
 
   useEffect(() => {
-    if (!isOpen) return;
-    setTargetPlayerId(targets[0]?.playerId ?? null);
-    setOfferCash('');
-    setRequestCash('');
-    setOfferPropertyIds([]);
-    setRequestPropertyIds([]);
-  }, [isOpen]);
+    if (!isOpen) return undefined;
+    const resetId = window.setTimeout(() => {
+      setTargetPlayerId(targets[0]?.playerId ?? null);
+      setOfferCash('');
+      setRequestCash('');
+      setOfferPropertyIds([]);
+      setRequestPropertyIds([]);
+    }, 0);
+    return () => window.clearTimeout(resetId);
+  }, [isOpen, targets]);
 
   if (!isOpen) return null;
   const targetPlayer = players.find((player) => player.playerId === Number(targetPlayerId));
@@ -821,7 +787,11 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (!isPieceAnimating) setDisplayPositions(extractDisplayPositions(gameState.players));
+    if (isPieceAnimating) return undefined;
+    const syncPositionsId = window.setTimeout(() => {
+      setDisplayPositions(extractDisplayPositions(gameState.players));
+    }, 0);
+    return () => window.clearTimeout(syncPositionsId);
   }, [gameState.players, isPieceAnimating]);
 
   useEffect(() => () => {
@@ -869,7 +839,7 @@ export default function App() {
   useEffect(() => {
     const timedPendingTypes = new Set(['auction', 'auctionInvite', 'buy']);
     if (!timedPendingTypes.has(gameState.pending?.type) || !gameState.pending?.endsAt) return undefined;
-    setAuctionNow(Date.now());
+    const syncNowId = window.setTimeout(() => setAuctionNow(Date.now()), 0);
     const tickerId = window.setInterval(() => setAuctionNow(Date.now()), 250);
     const remaining = Math.max(0, gameState.pending.endsAt - Date.now());
     const timeoutId = window.setTimeout(() => {
@@ -886,9 +856,12 @@ export default function App() {
       }
     }, remaining + 20);
     return () => {
+      window.clearTimeout(syncNowId);
       window.clearInterval(tickerId);
       window.clearTimeout(timeoutId);
     };
+  // commitGameState intentionally uses the current render state for local prototype side effects.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gameState, gameState.pending?.type, gameState.pending?.endsAt]);
 
   useEffect(() => {
@@ -899,6 +872,8 @@ export default function App() {
     auctionAwardSoundRef.current = signal;
     playAuctionWinSound();
     triggerStatusBurst(`بازیکن ${pending.awardedWinnerId} برنده مزایده شد!`, 'success');
+  // Sound helpers are intentionally read from the current render; the signal prevents duplicate playback.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gameState.pending?.type, gameState.pending?.auctionStatus, gameState.pending?.awardedWinnerId, gameState.pending?.awardedAt]);
 
   const ensureAudioContext = async () => {
@@ -1034,14 +1009,14 @@ export default function App() {
     ]);
   };
 
-  const playAuctionWinSound = () => {
+  function playAuctionWinSound() {
     if (playBufferedSound('auctionWin', { volume: 0.25 })) return;
     synthTone([
       { from: 520, to: 760, duration: 0.12, peak: 0.032, type: 'triangle' },
       { from: 780, to: 1120, duration: 0.15, peak: 0.03, type: 'triangle', delay: 0.08 },
       { from: 1040, to: 1320, duration: 0.18, peak: 0.026, type: 'triangle', delay: 0.18 },
     ]);
-  };
+  }
 
   const stopAnimations = () => {
     animationRefs.current.forEach((id) => window.clearTimeout(id));
@@ -1090,14 +1065,14 @@ export default function App() {
     });
   };
 
-  const triggerStatusBurst = (label, tone = 'notice') => {
+  function triggerStatusBurst(label, tone = 'notice') {
     const burst = { id: `${label}-${Date.now()}-${Math.random().toString(16).slice(2, 6)}`, label, tone };
     setStatusBursts((current) => [...current, burst]);
     const timeoutId = window.setTimeout(() => setStatusBursts((current) => current.filter((entry) => entry.id !== burst.id)), 2000);
     statusBurstTimersRef.current.push(timeoutId);
-  };
+  }
 
-  const commitGameState = (nextState) => {
+  function commitGameState(nextState) {
     triggerMoneyBursts(gameState, nextState);
     const newlyJailed = nextState.players.find((player, index) => player.inJail && !gameState.players[index]?.inJail);
     if (newlyJailed) {
@@ -1115,7 +1090,7 @@ export default function App() {
       });
     }
     setGameState(nextState);
-  };
+  }
 
   const animateMovement = (playerId, path, finalState) => {
     const finalPositions = extractDisplayPositions(finalState.players);

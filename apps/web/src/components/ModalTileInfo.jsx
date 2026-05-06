@@ -135,20 +135,13 @@ export default function ModalTileInfo({ tile, isOpen, onClose, originRect, board
       rafRef.current = null;
     }
 
-    if (isOpen && originRect) {
-      setAnimate(false);
-      rafRef.current = window.requestAnimationFrame(() => setAnimate(true));
-      return () => {
-        if (rafRef.current) window.cancelAnimationFrame(rafRef.current);
-      };
-    }
+    rafRef.current = window.requestAnimationFrame(() => {
+      setAnimate(Boolean(isOpen));
+    });
 
-    if (isOpen) {
-      setAnimate(true);
-      return undefined;
-    }
-
-    setAnimate(false);
+    return () => {
+      if (rafRef.current) window.cancelAnimationFrame(rafRef.current);
+    };
   }, [isOpen, originRect, tile]);
 
   useEffect(() => {

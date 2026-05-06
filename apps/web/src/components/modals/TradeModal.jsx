@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { FaHandshake, FaXmark } from 'react-icons/fa6';
 import { formatMoney } from '../constants.jsx';
 
 export default function TradeModal({ isOpen, activePlayer, players, getAssetsForPlayer, onClose, onConfirm }) {
-  const targets = players.filter((player) => player.playerId !== activePlayer.playerId && !player.bankrupt);
+  const targets = useMemo(() => players.filter((player) => player.playerId !== activePlayer.playerId && !player.bankrupt), [players, activePlayer.playerId]);
   const [targetPlayerId, setTargetPlayerId] = useState(targets[0]?.playerId ?? null);
   const [offerCash, setOfferCash] = useState('');
   const [requestCash, setRequestCash] = useState('');
@@ -11,13 +11,16 @@ export default function TradeModal({ isOpen, activePlayer, players, getAssetsFor
   const [requestPropertyIds, setRequestPropertyIds] = useState([]);
 
   useEffect(() => {
-    if (!isOpen) return;
-    setTargetPlayerId(targets[0]?.playerId ?? null);
-    setOfferCash('');
-    setRequestCash('');
-    setOfferPropertyIds([]);
-    setRequestPropertyIds([]);
-  }, [isOpen]);
+    if (!isOpen) return undefined;
+    const resetId = window.setTimeout(() => {
+      setTargetPlayerId(targets[0]?.playerId ?? null);
+      setOfferCash('');
+      setRequestCash('');
+      setOfferPropertyIds([]);
+      setRequestPropertyIds([]);
+    }, 0);
+    return () => window.clearTimeout(resetId);
+  }, [isOpen, targets]);
 
   if (!isOpen) return null;
 

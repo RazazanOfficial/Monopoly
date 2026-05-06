@@ -22,7 +22,7 @@ const deckThemes = {
 
 export default function CardRevealModal({ card, isOpen, onClose, originRect, boardRect, lockedUntil }) {
   const [animate, setAnimate] = useState(false);
-  const [now, setNow] = useState(Date.now());
+  const [now, setNow] = useState(0);
   const closeTimerRef = useRef(null);
   const rafRef = useRef(null);
 
@@ -45,12 +45,7 @@ export default function CardRevealModal({ card, isOpen, onClose, originRect, boa
   useEffect(() => {
     if (rafRef.current) window.cancelAnimationFrame(rafRef.current);
     if (closeTimerRef.current) window.clearTimeout(closeTimerRef.current);
-    if (isOpen && card) {
-      setAnimate(false);
-      rafRef.current = window.requestAnimationFrame(() => setAnimate(true));
-    } else {
-      setAnimate(false);
-    }
+    rafRef.current = window.requestAnimationFrame(() => setAnimate(Boolean(isOpen && card)));
     return () => {
       if (rafRef.current) window.cancelAnimationFrame(rafRef.current);
       if (closeTimerRef.current) window.clearTimeout(closeTimerRef.current);
@@ -65,8 +60,9 @@ export default function CardRevealModal({ card, isOpen, onClose, originRect, boa
 
   if (!card) return null;
 
-  const canClose = now >= lockedUntil;
-  const remainingSeconds = Math.max(0, Math.ceil((lockedUntil - now) / 1000));
+  const effectiveNow = now || Math.max(0, (lockedUntil || 0) - 3000);
+  const canClose = effectiveNow >= lockedUntil;
+  const remainingSeconds = Math.max(0, Math.ceil((lockedUntil - effectiveNow) / 1000));
 
   const handleClose = () => {
     if (!canClose) return;
@@ -105,7 +101,7 @@ export default function CardRevealModal({ card, isOpen, onClose, originRect, boa
               </div>
               <div className="mt-4 flex items-center justify-between gap-3 text-xs font-bold text-[#7a5a42]">
                 <div>{canClose ? 'می‌توانی کارت را ببندی.' : `تا ${remainingSeconds} ثانیه دیگر باز می‌ماند.`}</div>
-                <div className="h-2 w-24 overflow-hidden rounded-full bg-[#dfcfb6]"><div className="h-full rounded-full bg-[#9b7b59] transition-[width] duration-150" style={{ width: `${Math.min(100, Math.max(0, ((3000 - Math.max(0, lockedUntil - now)) / 3000) * 100))}%` }} /></div>
+                <div className="h-2 w-24 overflow-hidden rounded-full bg-[#dfcfb6]"><div className="h-full rounded-full bg-[#9b7b59] transition-[width] duration-150" style={{ width: `${Math.min(100, Math.max(0, ((3000 - Math.max(0, lockedUntil - effectiveNow)) / 3000) * 100))}%` }} /></div>
               </div>
             </div>
           </div>

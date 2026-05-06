@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { FaChevronDown, FaChevronUp } from 'react-icons/fa6';
 import { formatMoney } from '../constants.jsx';
 import { getReadableTokenTextColor } from '../../utils/color.js';
@@ -6,13 +6,14 @@ import { getTokenTheme } from '../../game/tokens.js';
 
 export default function AssetsAccordion({ players, getAssetsForPlayer, onBuild, activePlayerId }) {
   const [openIds, setOpenIds] = useState([]);
-
-  useEffect(() => {
-    setOpenIds((current) => current.filter((playerId) => players.some((player) => player.playerId === playerId)));
-  }, [players]);
+  const visiblePlayerIds = useMemo(() => new Set(players.map((player) => player.playerId)), [players]);
+  const visibleOpenIds = useMemo(() => openIds.filter((playerId) => visiblePlayerIds.has(playerId)), [openIds, visiblePlayerIds]);
 
   const toggleOpen = (playerId) => {
-    setOpenIds((current) => (current.includes(playerId) ? current.filter((id) => id !== playerId) : [...current, playerId]));
+    setOpenIds((current) => {
+      const normalized = current.filter((id) => visiblePlayerIds.has(id));
+      return normalized.includes(playerId) ? normalized.filter((id) => id !== playerId) : [...normalized, playerId];
+    });
   };
 
   return (
@@ -21,7 +22,7 @@ export default function AssetsAccordion({ players, getAssetsForPlayer, onBuild, 
         const theme = player.theme || getTokenTheme(player.tokenId);
         const textColor = getReadableTokenTextColor(theme);
         const assets = getAssetsForPlayer(player.playerId);
-        const isOpen = openIds.includes(player.playerId);
+        const isOpen = visibleOpenIds.includes(player.playerId);
         return (
           <div key={player.playerId} className="overflow-hidden rounded-[24px] border border-slate-700 bg-[#0b1422]">
             <button
