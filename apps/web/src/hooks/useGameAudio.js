@@ -165,6 +165,32 @@ export function useGameAudio(prefersReducedMotion) {
     ]);
   };
 
+
+  const playAuctionBidSound = () => {
+    if (playBufferedSound('auctionBid', { volume: 0.22 })) return;
+    synthTone([
+      { from: 620, to: 820, duration: 0.11, peak: 0.026, type: 'triangle' },
+      { from: 840, to: 1060, duration: 0.12, peak: 0.022, type: 'triangle', delay: 0.06 },
+    ]);
+  };
+
+  const playAuctionWithdrawSound = () => {
+    if (playBufferedSound('auctionWithdraw', { volume: 0.2 })) return;
+    synthTone([
+      { from: 460, to: 300, duration: 0.13, peak: 0.026, type: 'triangle' },
+      { from: 330, to: 220, duration: 0.14, peak: 0.02, type: 'sine', delay: 0.06 },
+    ]);
+  };
+
+  const playAuctionWinSound = () => {
+    if (playBufferedSound('auctionWin', { volume: 0.25 })) return;
+    synthTone([
+      { from: 520, to: 760, duration: 0.12, peak: 0.032, type: 'triangle' },
+      { from: 780, to: 1120, duration: 0.15, peak: 0.03, type: 'triangle', delay: 0.08 },
+      { from: 1040, to: 1320, duration: 0.18, peak: 0.026, type: 'triangle', delay: 0.18 },
+    ]);
+  };
+
   return {
     ensureAudioContext,
     playStepTick,
@@ -174,5 +200,8 @@ export function useGameAudio(prefersReducedMotion) {
     playCardRevealSound,
     playMoneySound,
     playJailSound,
+    playAuctionBidSound,
+    playAuctionWithdrawSound,
+    playAuctionWinSound,
   };
 }

@@ -1,5 +1,5 @@
 import { ALL_TOKENS, PLAYER_COUNTS, STARTING_MONEY, PASS_GO_AMOUNT, JAIL_POSITION, getTokenTheme } from './tokens.js';
-import { boardData, boardLength, PURCHASEABLE_TYPES, getGroupTileIndexes } from './board.js';
+import { boardData, boardLength, getGroupTileIndexes } from './board.js';
 import { chanceCards, chestCards } from './cards.js';
 
 const AUCTION_OPENING_BID = 10;
