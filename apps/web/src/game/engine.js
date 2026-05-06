@@ -2,7 +2,6 @@ import { ALL_TOKENS, PLAYER_COUNTS, STARTING_MONEY, PASS_GO_AMOUNT, JAIL_POSITIO
 import { boardData, boardLength, PURCHASEABLE_TYPES, getGroupTileIndexes } from './board.js';
 import { chanceCards, chestCards } from './cards.js';
 
-const MAX_LOG = 16;
 const AUCTION_JOIN_DURATION_MS = 15000;
 const AUCTION_DURATION_MS = 12000;
 const AUCTION_AWARD_DISPLAY_MS = 3000;
@@ -29,19 +28,36 @@ const inferPlayerId = (text) => {
   return match ? Number(match[1]) : null;
 };
 
+const DEFAULT_LOG_REASONS = {
+  info: 'شروع نوبت',
+  notice: 'رویداد',
+  neutral: 'رویداد',
+  payment: 'پرداخت',
+  purchase: 'خرید ملک',
+  success: 'دریافت',
+  warning: 'هشدار',
+  jail: 'زندان',
+  auction: 'مزایده',
+  trade: 'معامله',
+  danger: 'بحران',
+};
+
+const getDefaultLogReason = (tone = 'neutral') => DEFAULT_LOG_REASONS[tone] || 'رویداد';
+
 const createLogEntry = (text, tone = 'neutral', meta = {}) => ({
   id: `${Date.now()}-${Math.random().toString(16).slice(2, 8)}`,
   text,
   tone,
+  at: meta.at || Date.now(),
   playerId: meta.playerId ?? inferPlayerId(text),
   targetPlayerId: typeof meta.targetPlayerId === 'number' ? meta.targetPlayerId : null,
   moneyDelta: typeof meta.moneyDelta === 'number' ? meta.moneyDelta : null,
   moneyAmount: typeof meta.moneyAmount === 'number' ? meta.moneyAmount : (typeof meta.moneyDelta === 'number' ? Math.abs(meta.moneyDelta) : null),
-  reason: meta.reason || null,
+  reason: meta.reason || getDefaultLogReason(tone),
 });
 
 const appendLog = (state, entry) => {
-  state.log = [entry, ...state.log].slice(0, MAX_LOG);
+  state.log = [entry, ...(state.log || [])];
   state.lastAction = entry.text;
 };
 
@@ -232,7 +248,7 @@ const maybeResolveAuctionInvite = (state) => {
 };
 
 const createPlayerPaymentLog = (fromPlayerId, toPlayerId, amount, reason = 'پرداخت') =>
-  createLogEntry(`بازیکن ${fromPlayerId} به بازیکن ${toPlayerId} ${amount}$ بابت ${reason} پول داد.`, 'payment', {
+  createLogEntry(`بازیکن ${fromPlayerId} به بازیکن ${toPlayerId} بابت ${reason} ${amount}$ پول داد.`, 'payment', {
     playerId: fromPlayerId,
     targetPlayerId: toPlayerId,
     moneyDelta: -amount,
@@ -272,7 +288,7 @@ const sendPlayerToJail = (state, playerId, reasonText) => {
   player.position = JAIL_POSITION;
   player.inJail = true;
   player.jailTurns = 0;
-  appendLog(state, createLogEntry(reasonText, 'jail', { playerId }));
+  appendLog(state, createLogEntry(reasonText, 'jail', { playerId, reason: 'زندان' }));
 };
 
 const releasePlayerFromJail = (player) => {
@@ -331,6 +347,13 @@ const finalizeTurnAdvance = (state) => {
   state.turnNumber += 1;
   state.phase = 'awaitRoll';
   state.extraTurnQueued = false;
+
+  const nextPlayer = currentPlayer(state);
+  state.firstTurnPlayerIds = Array.isArray(state.firstTurnPlayerIds) ? state.firstTurnPlayerIds : [1];
+  if (nextPlayer && !state.firstTurnPlayerIds.includes(nextPlayer.playerId)) {
+    state.firstTurnPlayerIds.push(nextPlayer.playerId);
+    appendLog(state, createLogEntry(`نوبت بازیکن ${nextPlayer.playerId} شروع شد.`, 'info', { playerId: nextPlayer.playerId, reason: 'شروع نوبت' }));
+  }
 };
 
 const resolvePurchasableTile = (state, tileIndex, diceSum, extraTurn) => {
@@ -343,7 +366,7 @@ const resolvePurchasableTile = (state, tileIndex, diceSum, extraTurn) => {
       state.pending = createBuyPending(tileIndex, player.playerId, tile.price);
       state.extraTurnQueued = extraTurn;
       state.phase = 'awaitEndTurn';
-      appendLog(state, createLogEntry(`بازیکن ${player.playerId} روی ${tile.name.replace(/\n/g, ' ')} فرود آمد و می‌تواند آن را بخرد.`, 'notice', { playerId: player.playerId }));
+      appendLog(state, createLogEntry(`بازیکن ${player.playerId} روی ${tile.name.replace(/\n/g, ' ')} فرود آمد و می‌تواند آن را بخرد.`, 'notice', { playerId: player.playerId, reason: 'فرصت خرید' }));
       return;
     }
 
@@ -373,10 +396,10 @@ const resolvePurchasableTile = (state, tileIndex, diceSum, extraTurn) => {
 const applyCardEffect = (state, pendingCard) => {
   const player = currentPlayer(state);
   const { card, tileIndex, diceSum, extraTurn } = pendingCard;
-  const deckLabel = boardData[tileIndex].type === 'chance' ? 'شانس' : 'صندوق';
+  const deckLabel = boardData[tileIndex].type === 'chance' ? 'کارت شانس' : 'صندوق اعلانات';
   const movementPath = [];
 
-  appendLog(state, createLogEntry(`کارت ${deckLabel}: ${card.text}`, 'notice', { playerId: player.playerId }));
+  appendLog(state, createLogEntry(card.text, 'notice', { playerId: player.playerId, reason: deckLabel }));
 
   switch (card.effect.type) {
     case 'money': {
@@ -526,13 +549,14 @@ export const createInitialGameState = ({ playerCount = 4, selectedTokenIds = [] 
     extraTurnQueued: false,
     phase: 'awaitRoll',
     freeParkingPot: 0,
-    log: [createLogEntry('نوبت بازیکن ۱ شروع شد.', 'info', { playerId: 1 })],
+    log: [createLogEntry('نوبت بازیکن ۱ شروع شد.', 'info', { playerId: 1, reason: 'شروع نوبت' })],
     dice: [1, 1],
     lastDiceTotal: 2,
     lastAction: 'نوبت بازیکن ۱ شروع شد.',
     lastCard: null,
     cardRevealSeq: 0,
     turnNumber: 1,
+    firstTurnPlayerIds: [1],
     winnerId: null,
   };
 };
@@ -960,13 +984,15 @@ export const hydrateSavedState = (savedState) => {
     extraTurnQueued: Boolean(savedState.extraTurnQueued),
     log: Array.isArray(savedState.log) ? savedState.log.map((entry) => ({
       ...entry,
+      at: entry.at || Date.now(),
       playerId: typeof entry.playerId === 'number' ? entry.playerId : inferPlayerId(entry.text || ''),
       targetPlayerId: typeof entry.targetPlayerId === 'number' ? entry.targetPlayerId : null,
       moneyDelta: typeof entry.moneyDelta === 'number' ? entry.moneyDelta : null,
       moneyAmount: typeof entry.moneyAmount === 'number' ? entry.moneyAmount : (typeof entry.moneyDelta === 'number' ? Math.abs(entry.moneyDelta) : null),
-      reason: entry.reason || null,
+      reason: entry.reason || getDefaultLogReason(entry.tone),
     })) : [],
     pending: normalizedPending,
+    firstTurnPlayerIds: Array.isArray(savedState.firstTurnPlayerIds) ? savedState.firstTurnPlayerIds : [1],
     players: savedState.players.map((player) => ({
       ...player,
       theme: getTokenTheme(player.tokenId),
