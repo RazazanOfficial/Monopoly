@@ -1,11 +1,15 @@
 import { FaBan, FaCheck, FaHandshake } from 'react-icons/fa6';
 import { boardData, formatMoney } from '../constants.jsx';
+import TimerStatusBox from '../ui/TimerStatusBox.jsx';
 
 export default function AuctionInviteModal({ pendingInvite, players, nowMs, onJoin, onDecline }) {
   if (!pendingInvite) return null;
   const tile = boardData[pendingInvite.tileIndex];
   const remainingMs = Math.max(0, pendingInvite.endsAt - nowMs);
   const secondsLeft = Math.ceil(remainingMs / 1000);
+  const durationMs = pendingInvite.durationMs || 15000;
+  const progress = Math.max(0, Math.min(100, (remainingMs / durationMs) * 100));
+  const isTimeWarning = secondsLeft > 0 && secondsLeft <= 5;
   const candidates = players.filter((player) => pendingInvite.candidatePlayerIds.includes(player.playerId));
   const joined = new Set(pendingInvite.joinedPlayerIds || []);
   const declined = new Set(pendingInvite.declinedPlayerIds || []);
@@ -23,11 +27,15 @@ export default function AuctionInviteModal({ pendingInvite, players, nowMs, onJo
               <div className="mt-3 whitespace-pre-line text-[28px] leading-none font-black text-[#4f3524]">{tile.name}</div>
               <div className="mt-2 text-sm font-bold text-[#7d5e45]">قیمت شروع {formatMoney(pendingInvite.openingBid)} است. هر بازیکن تا پایان تایمر وضعیت خودش را مشخص می‌کند.</div>
             </div>
-            <div className="rounded-[22px] border border-[#d4b390] bg-white/60 px-4 py-3 text-center text-[#5a3d2b]">
-              <div className="text-[11px] font-black text-[#8b6b51]">زمان تصمیم</div>
-              <div className="mt-1 text-[30px] font-black leading-none">{secondsLeft}</div>
-              <div className="mt-1 text-[10px] font-bold text-[#9a7a61]">{decidedCount}/{candidates.length}</div>
-            </div>
+            <TimerStatusBox
+              label="زمان تصمیم"
+              secondsLeft={secondsLeft}
+              progress={progress}
+              metaText={`${decidedCount}/${candidates.length}`}
+              isUrgent={isTimeWarning}
+              compact
+              className="w-[190px] max-md:w-full"
+            />
           </div>
         </div>
 

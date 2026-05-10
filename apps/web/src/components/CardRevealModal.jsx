@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { FaGift, FaQuestion, FaXmark } from 'react-icons/fa6';
+import { GAME_TIMERS_MS } from '../game/rules.js';
 
 const deckThemes = {
   chance: {
@@ -20,7 +21,7 @@ const deckThemes = {
   },
 };
 
-export default function CardRevealModal({ card, isOpen, onClose, originRect, boardRect, lockedUntil }) {
+export default function CardRevealModal({ card, isOpen, onClose, originRect, boardRect, autoCloseAt }) {
   const [animate, setAnimate] = useState(false);
   const [now, setNow] = useState(0);
   const closeTimerRef = useRef(null);
@@ -58,19 +59,29 @@ export default function CardRevealModal({ card, isOpen, onClose, originRect, boa
     return () => window.clearInterval(id);
   }, [isOpen]);
 
+  useEffect(() => {
+    if (!isOpen || !card || !autoCloseAt) return undefined;
+    const timeoutId = window.setTimeout(() => {
+      setAnimate(false);
+      closeTimerRef.current = window.setTimeout(() => {
+        onClose?.();
+        closeTimerRef.current = null;
+      }, 220);
+    }, Math.max(0, autoCloseAt - Date.now()));
+
+    return () => window.clearTimeout(timeoutId);
+  }, [isOpen, card, autoCloseAt, onClose]);
+
   if (!card) return null;
 
-  const effectiveNow = now || Math.max(0, (lockedUntil || 0) - 3000);
-  const canClose = effectiveNow >= lockedUntil;
-  const remainingSeconds = Math.max(0, Math.ceil((lockedUntil - effectiveNow) / 1000));
+  const effectiveNow = now || Math.max(0, (autoCloseAt || 0) - GAME_TIMERS_MS.cardRevealAutoClose);
+  const remainingSeconds = Math.max(0, Math.ceil(((autoCloseAt || 0) - effectiveNow) / 1000));
+  const autoCloseProgress = GAME_TIMERS_MS.cardRevealAutoClose > 0
+    ? Math.min(100, Math.max(0, ((GAME_TIMERS_MS.cardRevealAutoClose - Math.max(0, (autoCloseAt || 0) - effectiveNow)) / GAME_TIMERS_MS.cardRevealAutoClose) * 100))
+    : 100;
 
   const handleClose = () => {
-    if (!canClose) return;
-    setAnimate(false);
-    closeTimerRef.current = window.setTimeout(() => {
-      onClose?.();
-      closeTimerRef.current = null;
-    }, 220);
+    // Chance and chest cards are resolved by the single 5-second auto-close timer.
   };
 
   return (
@@ -94,14 +105,14 @@ export default function CardRevealModal({ card, isOpen, onClose, originRect, boa
                     <div className="mt-2 text-sm font-bold text-[#7a5a42]">برای بازیکن {card.playerId}</div>
                   </div>
                 </div>
-                <button type="button" onClick={handleClose} disabled={!canClose} className={`grid h-10 w-10 place-items-center rounded-2xl border border-[#d4b390] bg-white/65 text-[#6b4c34] transition ${canClose ? 'active:scale-95' : 'cursor-not-allowed opacity-55'}`} aria-label="بستن کارت"><FaXmark /></button>
+                <button type="button" onClick={handleClose} disabled className="grid h-10 w-10 cursor-not-allowed place-items-center rounded-2xl border border-[#d4b390] bg-white/65 text-[#6b4c34] opacity-55 transition" aria-label="بستن کارت"><FaXmark /></button>
               </div>
               <div className="mt-5 rounded-[26px] border border-[#d7b695] bg-white/70 p-5 shadow-inner">
                                 <div className="text-2xl font-black leading-9 text-[#5a3d2b]">{card.text}</div>
               </div>
               <div className="mt-4 flex items-center justify-between gap-3 text-xs font-bold text-[#7a5a42]">
-                <div>{canClose ? 'می‌توانی کارت را ببندی.' : `تا ${remainingSeconds} ثانیه دیگر باز می‌ماند.`}</div>
-                <div className="h-2 w-24 overflow-hidden rounded-full bg-[#dfcfb6]"><div className="h-full rounded-full bg-[#9b7b59] transition-[width] duration-150" style={{ width: `${Math.min(100, Math.max(0, ((3000 - Math.max(0, lockedUntil - effectiveNow)) / 3000) * 100))}%` }} /></div>
+                <div>{`تا ${remainingSeconds} ثانیه دیگر بسته می‌شود و اثر کارت اجرا می‌شود.`}</div>
+                <div className="h-2 w-24 overflow-hidden rounded-full bg-[#dfcfb6]"><div className="h-full rounded-full bg-[#9b7b59] transition-[width] duration-150" style={{ width: `${autoCloseProgress}%` }} /></div>
               </div>
             </div>
           </div>

@@ -1,13 +1,12 @@
 import { ALL_TOKENS, PLAYER_COUNTS, STARTING_MONEY, PASS_GO_AMOUNT, JAIL_POSITION, getTokenTheme } from './tokens.js';
 import { boardData, boardLength, getGroupTileIndexes } from './board.js';
 import { chanceCards, chestCards } from './cards.js';
-import { GAME_TIMERS_MS } from './rules.js';
 
 const AUCTION_OPENING_BID = 10;
-const AUCTION_JOIN_DURATION_MS = GAME_TIMERS_MS.auctionInvite;
-const AUCTION_DURATION_MS = GAME_TIMERS_MS.auctionBid;
-const AUCTION_AWARD_DISPLAY_MS = GAME_TIMERS_MS.auctionAwardDisplay;
-const BUY_PROMPT_DURATION_MS = GAME_TIMERS_MS.buyPrompt;
+const AUCTION_JOIN_DURATION_MS = 15000;
+const AUCTION_DURATION_MS = 12000;
+const AUCTION_AWARD_DISPLAY_MS = 3000;
+const BUY_PROMPT_DURATION_MS = 20000;
 const JAIL_BAIL_AMOUNT = 50;
 const JAIL_FREE_RELEASE_AFTER_FAILED_ROLLS = 3;
 
@@ -221,16 +220,22 @@ const createAuctionFromInvite = (state) => {
     );
   }
 
+  const initiatorPlayer = state.players.find((player) => player.playerId === pending.initiatedByPlayerId && !player.bankrupt);
+  const initiatorCanLead = Boolean(initiatorPlayer && joinedPlayerIds.includes(pending.initiatedByPlayerId) && initiatorPlayer.money >= pending.openingBid);
+  const initialBidHistory = initiatorCanLead
+    ? [{ playerId: pending.initiatedByPlayerId, amount: pending.openingBid, at: Date.now() }]
+    : [];
+
   state.pending = {
     type: 'auction',
     tileIndex: pending.tileIndex,
     initiatedByPlayerId: pending.initiatedByPlayerId,
     openingBid: pending.openingBid,
-    currentBid: 0,
-    highestBidderId: null,
+    currentBid: initiatorCanLead ? pending.openingBid : 0,
+    highestBidderId: initiatorCanLead ? pending.initiatedByPlayerId : null,
     eligiblePlayerIds: joinedPlayerIds,
     withdrawnPlayerIds: [],
-    bidHistory: [],
+    bidHistory: initialBidHistory,
     durationMs: AUCTION_DURATION_MS,
     endsAt: Date.now() + AUCTION_DURATION_MS,
     auctionStatus: 'bidding',
@@ -586,7 +591,7 @@ export const resetGame = (state, playerCount = state.playerCount) =>
     selectedTokenIds: state.players.slice(0, playerCount).map((player) => player.tokenId),
   });
 
-export const applyRoll = (state, diceValues, options = {}) => {
+export const applyRoll = (state, diceValues) => {
   const nextState = cloneState(state);
   const [firstDie, secondDie] = diceValues;
   const diceSum = firstDie + secondDie;
@@ -599,9 +604,6 @@ export const applyRoll = (state, diceValues, options = {}) => {
   nextState.dice = [firstDie, secondDie];
   nextState.lastDiceTotal = diceSum;
   nextState.lastCard = null;
-  if (options.isAuto) {
-    appendLog(nextState, createLogEntry(`سیستم برای بازیکن ${player.playerId} به‌صورت خودکار تاس انداخت.`, 'warning', { playerId: player.playerId, reason: 'تاس خودکار' }));
-  }
 
   const isDouble = firstDie === secondDie;
   nextState.extraTurnQueued = isDouble;
@@ -657,12 +659,9 @@ export const payJailBail = (state) => {
   return nextState;
 };
 
-export const endTurn = (state, options = {}) => {
+export const endTurn = (state) => {
   const nextState = cloneState(state);
   if (nextState.winnerId || nextState.pending || nextState.phase !== 'awaitEndTurn') return nextState;
-  if (options.isAuto) {
-    appendLog(nextState, createLogEntry(`نوبت بازیکن ${currentPlayer(nextState).playerId} به‌صورت خودکار تمام شد.`, 'warning', { playerId: currentPlayer(nextState).playerId, reason: 'پایان نوبت خودکار' }));
-  }
   finalizeTurnAdvance(nextState);
   return nextState;
 };

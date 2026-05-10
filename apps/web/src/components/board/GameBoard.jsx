@@ -6,6 +6,33 @@ import { boardData } from '../constants.jsx';
 import { JAIL_BAIL_AMOUNT } from '../../config/gameUi.js';
 import { formatBurstAmount, getLogToneStyle } from '../../utils/gameUi.js';
 import CenterDeck from './CenterDeck.jsx';
+import TimerStatusBox from '../ui/TimerStatusBox.jsx';
+
+
+const turnTimerLabels = {
+  rollDice: 'پرتاب تاس',
+  endTurn: 'پایان نوبت',
+};
+
+function TurnActionTimerBox({ turnTimer }) {
+  if (!turnTimer) return null;
+  const isUrgent = turnTimer.secondsLeft <= 5;
+  const label = turnTimerLabels[turnTimer.type] || 'اکشن نوبت';
+  const helpText = turnTimer.type === 'rollDice'
+    ? 'اگر تاس نزنی، سیستم خودکار تاس می‌اندازد.'
+    : 'اگر نوبت را تمام نکنی، سیستم خودکار رد می‌کند.';
+
+  return (
+    <TimerStatusBox
+      label={label}
+      secondsLeft={turnTimer.secondsLeft}
+      progress={turnTimer.progress}
+      helperText={helpText}
+      isUrgent={isUrgent}
+      className="absolute bottom-[31%] left-1/2 z-30 w-[min(58%,340px)] -translate-x-1/2 max-sm:bottom-[34%] max-sm:w-[min(70%,285px)]"
+    />
+  );
+}
 
 export default function GameBoard({
   boardRef,
@@ -35,6 +62,7 @@ export default function GameBoard({
   steppedOnTile,
   handleTileOpen,
   jailAttemptsRemaining,
+  turnTimer,
 }) {
   return (
     <main className="relative z-10 flex h-full items-center justify-center px-2 pb-[calc(env(safe-area-inset-bottom)+12px)] pt-[calc(env(safe-area-inset-top)+82px)] md:px-4 md:pt-[calc(env(safe-area-inset-top)+88px)]">
@@ -72,6 +100,7 @@ export default function GameBoard({
               })}
             </div>
 
+            <TurnActionTimerBox turnTimer={turnTimer} />
             <div className="absolute bottom-[8%] left-1/2 z-20 flex w-[min(56%,330px)] -translate-x-1/2 flex-col items-center rounded-[28px] border border-[#cfae8b] bg-[linear-gradient(180deg,#fbf4ea_0%,#edd8bc_100%)] px-4 py-4 shadow-[0_20px_50px_rgba(95,67,43,0.18)] backdrop-blur-xl md:px-5">
               {activePlayer.inJail && gameState.phase === 'awaitRoll' && !isRollLocked ? (
                 <div className="mb-3 w-full rounded-[22px] border border-[#b8cda5] bg-[linear-gradient(180deg,#eef6e5_0%,#dcebcf_100%)] p-3 text-[#4e693b]">

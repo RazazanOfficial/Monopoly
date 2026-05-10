@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { FaBars, FaHouse, FaRectangleList, FaUsers } from 'react-icons/fa6';
+import { FaBars, FaClock, FaHouse, FaRectangleList, FaUsers } from 'react-icons/fa6';
 import { boardData, getTilePosition } from './components/constants';
 import CardRevealModal from './components/CardRevealModal';
 import ModalTileInfo from './components/ModalTileInfo';
@@ -12,6 +12,7 @@ import ControlsPanel from './components/panels/ControlsPanel.jsx';
 import CurrentPlayerHud from './components/panels/CurrentPlayerHud.jsx';
 import EventLog from './components/panels/EventLog.jsx';
 import PlayerSummaryCard from './components/panels/PlayerSummaryCard.jsx';
+import RulesPanel from './components/panels/RulesPanel.jsx';
 import DrawerPanel from './components/ui/DrawerPanel.jsx';
 import IconButton from './components/ui/IconButton.jsx';
 import { STORAGE_KEY, drawerLabels } from './config/gameUi.js';
@@ -60,9 +61,10 @@ export default function App() {
   const moneyBurstTimersRef = useRef([]);
   const statusBurstTimersRef = useRef([]);
   const auctionAwardSoundRef = useRef(null);
+  const urgentTickSignalRef = useRef(null);
 
   const prefersReducedMotion = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-  const { ensureAudioContext, playStepTick, playDiceRollSound, playDoubleSound, playBuyPromptSound, playCardRevealSound, playMoneySound, playJailSound, playAuctionBidSound, playAuctionWithdrawSound, playAuctionWinSound } = useGameAudio(prefersReducedMotion);
+  const { ensureAudioContext, playStepTick, playDiceRollSound, playDoubleSound, playBuyPromptSound, playCardRevealSound, playMoneySound, playJailSound, playAuctionBidSound, playAuctionWithdrawSound, playAuctionWinSound, playAutoRollSound, playAutoEndTurnSound, playPurchaseSkipSound, playTimerTickSound, stopTimerTickSound } = useGameAudio(prefersReducedMotion);
   const activePlayer = gameState.players[gameState.currentPlayerIndex];
   const pendingTile = gameState.pending?.tileIndex !== undefined ? boardData[gameState.pending.tileIndex] : null;
   const alivePlayers = useMemo(() => gameState.players.filter((player) => !player.bankrupt), [gameState.players]);
@@ -111,6 +113,9 @@ export default function App() {
     animationRefs.current.forEach((id) => window.clearTimeout(id));
     moneyBurstTimersRef.current.forEach((id) => window.clearTimeout(id));
     statusBurstTimersRef.current.forEach((id) => window.clearTimeout(id));
+    stopTimerTickSound();
+  // Cleanup only runs on unmount; refs inside the sound helper stay valid.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -145,6 +150,38 @@ export default function App() {
       window.clearInterval(tickerId);
     };
   }, [gameState.pending?.endsAt, turnActionDeadline?.endsAt]);
+
+  useEffect(() => {
+    const activeTimers = [];
+    if (gameState.pending?.endsAt) {
+      const isAuctionAwarding = gameState.pending.type === 'auction' && gameState.pending.auctionStatus === 'awarding';
+      const shouldWarnForPending = ['buy', 'auctionInvite', 'auction'].includes(gameState.pending.type) && !isAuctionAwarding;
+      if (shouldWarnForPending) {
+        activeTimers.push({
+          key: `pending-${gameState.pending.type}-${gameState.pending.endsAt}`,
+          remainingMs: Math.max(0, gameState.pending.endsAt - auctionNow),
+        });
+      }
+    }
+    if (turnActionDeadline?.endsAt) {
+      activeTimers.push({
+        key: `turn-${turnActionDeadline.type}-${turnActionDeadline.endsAt}`,
+        remainingMs: Math.max(0, turnActionDeadline.endsAt - auctionNow),
+      });
+    }
+    const urgentTimer = activeTimers.find((timer) => timer.remainingMs > 0 && timer.remainingMs <= 5000);
+    if (!urgentTimer) {
+      urgentTickSignalRef.current = null;
+      stopTimerTickSound();
+      return;
+    }
+    if (urgentTickSignalRef.current === urgentTimer.key) return;
+    urgentTickSignalRef.current = urgentTimer.key;
+    stopTimerTickSound();
+    ensureAudioContext().then(() => playTimerTickSound());
+  // Timer warning sound is a 5-second countdown clip; it should start once when a timer enters the final 5 seconds.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [auctionNow, gameState.pending?.type, gameState.pending?.auctionStatus, gameState.pending?.endsAt, turnActionDeadline?.type, turnActionDeadline?.endsAt]);
 
   useEffect(() => {
     const pending = gameState.pending;
@@ -222,11 +259,12 @@ export default function App() {
     if (nextState.pending?.type === 'buy' && gameState.pending?.type !== 'buy') playBuyPromptSound();
     if (nextState.lastCard && nextState.cardRevealSeq !== gameState.cardRevealSeq) {
       playCardRevealSound();
+      const cardAutoCloseAt = Date.now() + GAME_TIMERS_MS.cardRevealAutoClose;
       setCardReveal({
         seq: nextState.cardRevealSeq,
         card: nextState.lastCard,
         originRect: getDeckOriginRect(nextState.lastCard.deckType),
-        lockedUntil: Date.now() + 3000,
+        autoCloseAt: cardAutoCloseAt,
       });
     }
     setGameState(nextState);
@@ -276,6 +314,7 @@ export default function App() {
     stopAnimations();
     setIsRollLocked(true);
     setIsDiceRolling(true);
+    if (isAuto) playAutoRollSound();
     playDiceRollSound();
     const dice = [Math.floor(Math.random() * 6) + 1, Math.floor(Math.random() * 6) + 1];
     const settleDelay = prefersReducedMotion ? 40 : (viewport.width < 640 ? 1260 : 1320);
@@ -307,6 +346,7 @@ export default function App() {
     const isAuto = Boolean(options?.isAuto);
     await ensureAudioContext();
     if (isAuto) {
+      playAutoEndTurnSound();
       setTradeOpen(false);
       triggerStatusBurst('پایان خودکار نوبت', 'warning');
     }
@@ -317,6 +357,13 @@ export default function App() {
     if (!activePlayer?.inJail || gameState.phase !== 'awaitRoll' || isRollLocked || isDiceRolling || isPieceAnimating) return;
     await ensureAudioContext();
     commitGameState(payJailBail(gameState));
+  };
+
+  const handleSkipPending = async () => {
+    if (gameState.pending?.type !== 'buy') return;
+    await ensureAudioContext();
+    playPurchaseSkipSound();
+    commitGameState(skipPendingProperty(gameState));
   };
 
   const handlePrimaryAction = () => {
@@ -343,6 +390,7 @@ export default function App() {
     setMoneyBursts([]);
     setTradeOpen(false);
     setTurnActionDeadline(null);
+    stopTimerTickSound();
   };
 
   useEffect(() => {
@@ -447,6 +495,7 @@ export default function App() {
       items: [
         { key: 'log', label: 'رویدادها', icon: <FaRectangleList /> },
         { key: 'controls', label: 'کنترل', icon: <FaBars /> },
+        { key: 'rules', label: 'قوانین', icon: <FaClock /> },
       ],
     },
   ];
@@ -566,12 +615,13 @@ export default function App() {
         boardRect={boardRect}
         auctionNow={auctionNow}
         onBuyPending={() => commitGameState(buyPendingProperty(gameState))}
-        onSkipPending={() => commitGameState(skipPendingProperty(gameState))}
+        onSkipPending={handleSkipPending}
         onStartAuction={() => commitGameState(startPendingPropertyAuction(gameState))}
         displayPositions={displayPositions}
         steppedOnTile={steppedOnTile}
         handleTileOpen={handleTileOpen}
         jailAttemptsRemaining={jailAttemptsRemaining}
+        turnTimer={turnTimer}
       />
 
       <DrawerPanel title={drawerLabels.players} open={openDrawer === 'players'} onClose={() => setOpenDrawer(null)} position="left">
@@ -588,8 +638,6 @@ export default function App() {
 
       <DrawerPanel title={drawerLabels.controls} open={openDrawer === 'controls'} onClose={() => setOpenDrawer(null)} position="right">
         <ControlsPanel
-          activePlayer={activePlayer}
-          diceValues={diceValues}
           controlsMessage={controlsMessage}
           canTrade={canStartTrade(gameState)}
           actionDisabled={actionDisabled}
@@ -598,14 +646,18 @@ export default function App() {
           onTradeOpen={() => setTradeOpen(true)}
           onEndTurn={handleEndTurn}
           onNewGame={handleNewGame}
-          turnTimer={turnTimer}
+          playerCount={alivePlayers.length}
         />
+      </DrawerPanel>
+
+      <DrawerPanel title={drawerLabels.rules} open={openDrawer === 'rules'} onClose={() => setOpenDrawer(null)} position="right">
+        <RulesPanel playerCount={alivePlayers.length} />
       </DrawerPanel>
 
       <TradeModal isOpen={tradeOpen} activePlayer={activePlayer} players={gameState.players} getAssetsForPlayer={getAssetsForPlayer} onClose={() => setTradeOpen(false)} onConfirm={handleTradeConfirm} />
       <AuctionInviteModal pendingInvite={gameState.pending?.type === 'auctionInvite' ? gameState.pending : null} players={gameState.players} nowMs={auctionNow} onJoin={handleAuctionJoin} onDecline={handleAuctionDecline} />
       <AuctionModal pendingAuction={gameState.pending?.type === 'auction' ? gameState.pending : null} players={gameState.players} nowMs={auctionNow} onBid={handleAuctionBid} onWithdraw={handleAuctionWithdraw} />
-      <CardRevealModal card={cardReveal?.card || null} isOpen={Boolean(cardReveal)} onClose={handleCardRevealClose} originRect={cardReveal?.originRect || null} boardRect={boardRect} lockedUntil={cardReveal?.lockedUntil || 0} />
+      <CardRevealModal card={cardReveal?.card || null} isOpen={Boolean(cardReveal)} onClose={handleCardRevealClose} originRect={cardReveal?.originRect || null} boardRect={boardRect} autoCloseAt={cardReveal?.autoCloseAt || 0} />
       <ModalTileInfo key={activeTile ? `${activeTile.type}-${activeTile.name}` : 'tile-empty'} tile={activeTile} isOpen={Boolean(activeTile)} onClose={() => { setActiveTile(null); setActiveTileRect(null); }} originRect={activeTileRect} boardRect={boardRect} />
     </div>
   );

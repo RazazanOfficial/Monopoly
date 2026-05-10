@@ -7,6 +7,7 @@ export const GAME_TIMERS_MS = Object.freeze({
   tradeResponse: 30000,
   tradeReview: 60000,
   auctionAwardDisplay: 3000,
+  cardRevealAutoClose: 5000,
 });
 
 export const PAUSE_RULES = Object.freeze({

@@ -5,6 +5,8 @@ export function useGameAudio(prefersReducedMotion) {
   const audioContextRef = useRef(null);
   const soundBuffersRef = useRef({});
   const soundAvailabilityRef = useRef({});
+  const timerTickSourceRef = useRef(null);
+  const timerTickSynthNodesRef = useRef([]);
 
   useEffect(() => {
     let cancelled = false;
@@ -80,6 +82,38 @@ export function useGameAudio(prefersReducedMotion) {
       oscillator.start(now);
       oscillator.stop(now + config.duration + 0.02);
     });
+  };
+
+  const stopTimerTickSound = () => {
+    const source = timerTickSourceRef.current;
+    if (source) {
+      try {
+        source.stop();
+      } catch {
+        // The source may have already ended.
+      }
+      try {
+        source.disconnect();
+      } catch {
+        // Ignore disconnect errors from completed nodes.
+      }
+      timerTickSourceRef.current = null;
+    }
+
+    timerTickSynthNodesRef.current.forEach(({ oscillator, gain }) => {
+      try {
+        oscillator.stop();
+      } catch {
+        // The oscillator may have already ended.
+      }
+      try {
+        oscillator.disconnect();
+        gain.disconnect();
+      } catch {
+        // Ignore disconnect errors from completed nodes.
+      }
+    });
+    timerTickSynthNodesRef.current = [];
   };
 
   const playBufferedSound = (key, { volume = 0.2, rate = 1 } = {}) => {
@@ -191,6 +225,87 @@ export function useGameAudio(prefersReducedMotion) {
     ]);
   };
 
+  const playAutoRollSound = () => {
+    if (playBufferedSound('autoRoll', { volume: 0.22 })) return;
+    synthTone([
+      { from: 520, to: 740, duration: 0.09, peak: 0.028, type: 'triangle' },
+      { from: 680, to: 420, duration: 0.12, peak: 0.025, type: 'triangle', delay: 0.08 },
+    ]);
+  };
+
+  const playAutoEndTurnSound = () => {
+    if (playBufferedSound('autoEndTurn', { volume: 0.22 })) return;
+    synthTone([
+      { from: 420, to: 280, duration: 0.14, peak: 0.03, type: 'triangle' },
+      { from: 320, to: 210, duration: 0.16, peak: 0.022, type: 'sine', delay: 0.08 },
+    ]);
+  };
+
+  const playPurchaseSkipSound = () => {
+    if (playBufferedSound('purchaseSkip', { volume: 0.24 })) return;
+    synthTone([
+      { from: 520, to: 330, duration: 0.15, peak: 0.032, type: 'triangle' },
+      { from: 350, to: 210, duration: 0.2, peak: 0.025, type: 'sine', delay: 0.09 },
+    ]);
+  };
+
+  const playTimerTickSound = () => {
+    const ctx = audioContextRef.current;
+    const buffer = soundBuffersRef.current.timerTick;
+
+    stopTimerTickSound();
+
+    if (ctx && buffer && !prefersReducedMotion && ctx.state === 'running') {
+      try {
+        const source = ctx.createBufferSource();
+        const gain = ctx.createGain();
+        source.buffer = buffer;
+        gain.gain.value = 0.18;
+        source.connect(gain);
+        gain.connect(ctx.destination);
+        source.onended = () => {
+          if (timerTickSourceRef.current === source) timerTickSourceRef.current = null;
+          try {
+            source.disconnect();
+            gain.disconnect();
+          } catch {
+            // Ignore cleanup errors from completed nodes.
+          }
+        };
+        timerTickSourceRef.current = source;
+        source.start(ctx.currentTime);
+        return;
+      } catch {
+        timerTickSourceRef.current = null;
+      }
+    }
+
+    if (!ctx || prefersReducedMotion) return;
+    const now = ctx.currentTime;
+    const oscillator = ctx.createOscillator();
+    const gain = ctx.createGain();
+    oscillator.type = 'square';
+    oscillator.frequency.setValueAtTime(980, now);
+    oscillator.frequency.exponentialRampToValueAtTime(760, now + 0.055);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(0.026, now + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.055);
+    oscillator.connect(gain);
+    gain.connect(ctx.destination);
+    timerTickSynthNodesRef.current = [{ oscillator, gain }];
+    oscillator.onended = () => {
+      timerTickSynthNodesRef.current = timerTickSynthNodesRef.current.filter((node) => node.oscillator !== oscillator);
+      try {
+        oscillator.disconnect();
+        gain.disconnect();
+      } catch {
+        // Ignore cleanup errors from completed nodes.
+      }
+    };
+    oscillator.start(now);
+    oscillator.stop(now + 0.075);
+  };
+
   return {
     ensureAudioContext,
     playStepTick,
@@ -203,5 +318,10 @@ export function useGameAudio(prefersReducedMotion) {
     playAuctionBidSound,
     playAuctionWithdrawSound,
     playAuctionWinSound,
+    playAutoRollSound,
+    playAutoEndTurnSound,
+    playPurchaseSkipSound,
+    playTimerTickSound,
+    stopTimerTickSound,
   };
 }

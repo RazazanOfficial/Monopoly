@@ -1,13 +1,14 @@
 import ModalTileInfo from '../ModalTileInfo.jsx';
-import { GAME_TIMERS_MS } from '../../game/rules.js';
+import TimerStatusBox from '../ui/TimerStatusBox.jsx';
 
 export default function PendingPrompt({ pendingTile, pendingBuy, currentPlayer, nowMs, onBuy, onSkip, onAuction, boardRect }) {
   if (!pendingTile || !currentPlayer) return null;
   const remainingMs = Math.max(0, (pendingBuy?.endsAt || 0) - nowMs);
   const secondsLeft = Math.ceil(remainingMs / 1000);
-  const durationMs = pendingBuy?.durationMs || GAME_TIMERS_MS.buyPrompt;
+  const durationMs = pendingBuy?.durationMs || 20000;
   const progress = Math.max(0, Math.min(100, (remainingMs / durationMs) * 100));
   const auctionDisabled = Boolean(pendingBuy?.auctionDisabled);
+  const isTimeWarning = secondsLeft > 0 && secondsLeft <= 5;
 
   return (
     <ModalTileInfo
@@ -18,14 +19,17 @@ export default function PendingPrompt({ pendingTile, pendingBuy, currentPlayer, 
       boardRect={boardRect}
       mode="pending"
       subtitle={`فرصت خرید برای بازیکن ${currentPlayer.playerId}`}
-      note={`${Math.round(GAME_TIMERS_MS.buyPrompt / 1000)} ثانیه فرصت خرید داری؛ پایان زمان یعنی رد خودکار ملک.`}
+      note={`۲۰ ثانیه فرصت خرید داری؛ پایان زمان یعنی رد خودکار ملک.`}
       footer={(
-        <div className="tile-buy-timer">
-          <div className="tile-buy-timer__text">زمان: <span>{secondsLeft}</span> ثانیه</div>
-          <div className="tile-buy-timer__bar">
-            <div className="tile-buy-timer__fill" style={{ width: `${progress}%` }} />
-          </div>
-        </div>
+        <TimerStatusBox
+          label="فرصت خرید"
+          secondsLeft={secondsLeft}
+          progress={progress}
+          helperText="پایان زمان یعنی رد خودکار ملک."
+          isUrgent={isTimeWarning}
+          compact
+          className="w-full"
+        />
       )}
       actions={[
         { key: 'buy', label: 'خرید ملک', onClick: onBuy, variant: 'success' },

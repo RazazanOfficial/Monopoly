@@ -6,6 +6,7 @@ export const drawerLabels = {
   assets: 'دارایی‌ها',
   log: 'رویدادها',
   controls: 'کنترل بازی',
+  rules: 'قوانین',
 };
 
 export const SOUND_FILES = {
@@ -20,6 +21,10 @@ export const SOUND_FILES = {
   auctionBid: '/sounds/auction-bid.mp3',
   auctionWithdraw: '/sounds/auction-withdraw.mp3',
   auctionWin: '/sounds/auction-win.mp3',
+  autoRoll: '/sounds/auto-roll.mp3',
+  autoEndTurn: '/sounds/auto-end-turn.mp3',
+  purchaseSkip: '/sounds/purchase-skip.mp3',
+  timerTick: '/sounds/timer-tick.mp3',
 };
 
 export const LOG_TONE_STYLES = {
