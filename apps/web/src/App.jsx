@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { FaBars, FaClock, FaHouse, FaRectangleList, FaUsers } from 'react-icons/fa6';
+import { FaBars, FaClock, FaGear, FaHouse, FaRectangleList, FaUsers } from 'react-icons/fa6';
 import { boardData, getTilePosition } from './components/constants';
 import CardRevealModal from './components/CardRevealModal';
 import ModalTileInfo from './components/ModalTileInfo';
@@ -13,9 +13,10 @@ import CurrentPlayerHud from './components/panels/CurrentPlayerHud.jsx';
 import EventLog from './components/panels/EventLog.jsx';
 import PlayerSummaryCard from './components/panels/PlayerSummaryCard.jsx';
 import RulesPanel from './components/panels/RulesPanel.jsx';
+import SettingsPanel from './components/panels/SettingsPanel.jsx';
 import DrawerPanel from './components/ui/DrawerPanel.jsx';
 import IconButton from './components/ui/IconButton.jsx';
-import { STORAGE_KEY, drawerLabels } from './config/gameUi.js';
+import { AUDIO_SETTINGS_KEY, DEFAULT_AUDIO_SETTINGS, STORAGE_KEY, drawerLabels } from './config/gameUi.js';
 import { applyRoll, buildOnTile, buyPendingProperty, canBuildOnTile, canStartTrade, createInitialGameState, declineAuctionInvitation, endTurn, executeTrade, finalizeAuction, getPlayerAssets, hydrateSavedState, joinAuctionInvitation, payJailBail, resetGame, resolveAuctionInvitation, resolvePendingCard, skipPendingProperty, startPendingPropertyAuction, submitAuctionBid, withdrawFromAuction } from './game/engine.js';
 import { GAME_TIMERS_MS } from './game/rules.js';
 import { useGameAudio } from './hooks/useGameAudio.js';
@@ -28,6 +29,27 @@ const getInitialState = () => {
     return hydrateSavedState(parsed) || createInitialGameState({ playerCount: 4 });
   } catch {
     return createInitialGameState({ playerCount: 4 });
+  }
+};
+
+const clampVolume = (value, fallback = 1) => {
+  const numeric = Number(value);
+  if (!Number.isFinite(numeric)) return fallback;
+  return Math.max(0, Math.min(1, numeric));
+};
+
+const normalizeAudioSettings = (settings = {}) => ({
+  sfxVolume: clampVolume(settings.sfxVolume, DEFAULT_AUDIO_SETTINGS.sfxVolume),
+  musicVolume: clampVolume(settings.musicVolume, DEFAULT_AUDIO_SETTINGS.musicVolume),
+});
+
+const getInitialAudioSettings = () => {
+  if (typeof window === 'undefined') return DEFAULT_AUDIO_SETTINGS;
+  try {
+    const parsed = JSON.parse(window.localStorage.getItem(AUDIO_SETTINGS_KEY) || 'null');
+    return normalizeAudioSettings({ ...DEFAULT_AUDIO_SETTINGS, ...(parsed || {}) });
+  } catch {
+    return DEFAULT_AUDIO_SETTINGS;
   }
 };
 
@@ -46,6 +68,8 @@ export default function App() {
   const [activeTileRect, setActiveTileRect] = useState(null);
   const [boardRect, setBoardRect] = useState(null);
   const [openDrawer, setOpenDrawer] = useState(null);
+  const [seenLogCount, setSeenLogCount] = useState(() => initialGameRef.current.log?.length || 0);
+  const [audioSettings, setAudioSettings] = useState(getInitialAudioSettings);
   const [viewport, setViewport] = useState(() => ({ width: typeof window !== 'undefined' ? window.innerWidth : 1280, height: typeof window !== 'undefined' ? window.innerHeight : 820 }));
   const [cardReveal, setCardReveal] = useState(null);
   const [moneyBursts, setMoneyBursts] = useState([]);
@@ -64,7 +88,7 @@ export default function App() {
   const urgentTickSignalRef = useRef(null);
 
   const prefersReducedMotion = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-  const { ensureAudioContext, playStepTick, playDiceRollSound, playDoubleSound, playBuyPromptSound, playCardRevealSound, playMoneySound, playJailSound, playAuctionBidSound, playAuctionWithdrawSound, playAuctionWinSound, playAutoRollSound, playAutoEndTurnSound, playPurchaseSkipSound, playTimerTickSound, stopTimerTickSound } = useGameAudio(prefersReducedMotion);
+  const { ensureAudioContext, playStepTick, playDiceRollSound, playDoubleSound, playBuyPromptSound, playCardRevealSound, playMoneySound, playJailSound, playAuctionBidSound, playAuctionWithdrawSound, playAuctionWinSound, playAutoRollSound, playAutoEndTurnSound, playPurchaseSkipSound, playTimerTickSound, stopTimerTickSound } = useGameAudio(prefersReducedMotion, { sfxVolume: audioSettings.sfxVolume });
   const activePlayer = gameState.players[gameState.currentPlayerIndex];
   const pendingTile = gameState.pending?.tileIndex !== undefined ? boardData[gameState.pending.tileIndex] : null;
   const alivePlayers = useMemo(() => gameState.players.filter((player) => !player.bankrupt), [gameState.players]);
@@ -72,6 +96,19 @@ export default function App() {
   const getAssetsForPlayer = (playerId) => getPlayerAssets(gameState, playerId);
 
   useEffect(() => { window.localStorage.setItem(STORAGE_KEY, JSON.stringify(gameState)); }, [gameState]);
+
+  useEffect(() => {
+    window.localStorage.setItem(AUDIO_SETTINGS_KEY, JSON.stringify(audioSettings));
+  }, [audioSettings]);
+
+  useEffect(() => {
+    const logLength = gameState.log?.length || 0;
+    if (openDrawer === 'log') {
+      setSeenLogCount(logLength);
+      return;
+    }
+    setSeenLogCount((current) => Math.min(current, logLength));
+  }, [gameState.log?.length, openDrawer]);
 
   useEffect(() => {
     const handleResize = () => setViewport({ width: window.innerWidth, height: window.innerHeight });
@@ -390,6 +427,16 @@ export default function App() {
     setMoneyBursts([]);
     setTradeOpen(false);
     setTurnActionDeadline(null);
+    setSeenLogCount(nextState.log?.length || 0);
+    stopTimerTickSound();
+  };
+
+  const updateAudioSettings = (updates) => {
+    setAudioSettings((current) => normalizeAudioSettings({ ...current, ...updates }));
+  };
+
+  const resetAudioSettings = () => {
+    setAudioSettings(DEFAULT_AUDIO_SETTINGS);
     stopTimerTickSound();
   };
 
@@ -482,6 +529,8 @@ export default function App() {
     return Math.max(300, Math.min(maxByWidth, maxByHeight, 920));
   }, [viewport.width, viewport.height]);
 
+  const unreadLogCount = Math.max(0, (gameState.log?.length || 0) - seenLogCount);
+
   const drawerButtonGroups = [
     {
       positionClass: 'left-3 md:left-4 top-[calc(env(safe-area-inset-top)+12px)]',
@@ -489,15 +538,16 @@ export default function App() {
       items: [
         { key: 'players', label: 'بازیکن‌ها', icon: <FaUsers />, badge: alivePlayers.length },
         { key: 'assets', label: 'دارایی‌ها', icon: <FaHouse />, badge: currentAssets.length || null },
+        { key: 'log', label: 'رویدادها', icon: <FaRectangleList />, badge: unreadLogCount },
       ],
     },
     {
       positionClass: 'right-3 md:right-4 top-[calc(env(safe-area-inset-top)+12px)]',
       tooltipSide: 'left',
       items: [
-        { key: 'log', label: 'رویدادها', icon: <FaRectangleList /> },
         { key: 'controls', label: 'کنترل', icon: <FaBars /> },
         { key: 'rules', label: 'قوانین', icon: <FaClock /> },
+        { key: 'settings', label: 'تنظیمات', icon: <FaGear /> },
       ],
     },
   ];
@@ -634,7 +684,7 @@ export default function App() {
         <AssetsAccordion players={gameState.players} getAssetsForPlayer={getAssetsForPlayer} onBuild={handleBuild} activePlayerId={activePlayer.playerId} />
       </DrawerPanel>
 
-      <DrawerPanel title={drawerLabels.log} open={openDrawer === 'log'} onClose={() => setOpenDrawer(null)} position="right">
+      <DrawerPanel title={drawerLabels.log} open={openDrawer === 'log'} onClose={() => setOpenDrawer(null)} position="left">
         <EventLog entries={gameState.log} players={gameState.players} />
       </DrawerPanel>
 
@@ -654,6 +704,10 @@ export default function App() {
 
       <DrawerPanel title={drawerLabels.rules} open={openDrawer === 'rules'} onClose={() => setOpenDrawer(null)} position="right">
         <RulesPanel playerCount={alivePlayers.length} />
+      </DrawerPanel>
+
+      <DrawerPanel title={drawerLabels.settings} open={openDrawer === 'settings'} onClose={() => setOpenDrawer(null)} position="right">
+        <SettingsPanel audioSettings={audioSettings} onAudioSettingsChange={updateAudioSettings} onResetAudioSettings={resetAudioSettings} />
       </DrawerPanel>
 
       <TradeModal isOpen={tradeOpen} activePlayer={activePlayer} players={gameState.players} getAssetsForPlayer={getAssetsForPlayer} onClose={() => setTradeOpen(false)} onConfirm={handleTradeConfirm} />

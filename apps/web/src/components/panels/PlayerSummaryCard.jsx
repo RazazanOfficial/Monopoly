@@ -17,7 +17,7 @@ export default function PlayerSummaryCard({ player, isCurrent = false }) {
       }}
     >
       <div className="flex items-center gap-3">
-        <img src={player.img} alt={player.name} className="h-12 w-12 rounded-2xl border-2 object-cover shadow-md" style={{ borderColor: hexToRgba(theme.bg, 0.55) }} />
+        <img src={player.img} alt={player.name} className="h-12 w-12 rounded-full object-cover shadow-md" style={{ borderColor: hexToRgba(theme.bg, 0.55) }} />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2 text-sm font-black">
             <span>بازیکن {player.playerId}</span>

@@ -1,12 +1,20 @@
 import { useEffect, useRef } from 'react';
 import { SOUND_FILES } from '../config/gameUi.js';
 
-export function useGameAudio(prefersReducedMotion) {
+export function useGameAudio(prefersReducedMotion, audioSettings = {}) {
   const audioContextRef = useRef(null);
   const soundBuffersRef = useRef({});
   const soundAvailabilityRef = useRef({});
   const timerTickSourceRef = useRef(null);
   const timerTickSynthNodesRef = useRef([]);
+  const sfxVolumeRef = useRef(audioSettings.sfxVolume ?? 1);
+
+  useEffect(() => {
+    const numeric = Number(audioSettings.sfxVolume);
+    sfxVolumeRef.current = Number.isFinite(numeric) ? Math.max(0, Math.min(1, numeric)) : 1;
+  }, [audioSettings.sfxVolume]);
+
+  const getSfxVolume = () => Math.max(0, Math.min(1, Number(sfxVolumeRef.current) || 0));
 
   useEffect(() => {
     let cancelled = false;
@@ -64,7 +72,8 @@ export function useGameAudio(prefersReducedMotion) {
 
   const synthTone = (configurations) => {
     const ctx = audioContextRef.current;
-    if (!ctx || prefersReducedMotion) return;
+    const sfxVolume = getSfxVolume();
+    if (!ctx || prefersReducedMotion || sfxVolume <= 0) return;
     const base = ctx.currentTime;
 
     configurations.forEach((config, index) => {
@@ -75,7 +84,7 @@ export function useGameAudio(prefersReducedMotion) {
       oscillator.frequency.setValueAtTime(config.from, now);
       if (config.to) oscillator.frequency.exponentialRampToValueAtTime(config.to, now + config.duration);
       gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.exponentialRampToValueAtTime(config.peak ?? 0.04, now + 0.01);
+      gain.gain.exponentialRampToValueAtTime((config.peak ?? 0.04) * sfxVolume, now + 0.01);
       gain.gain.exponentialRampToValueAtTime(0.0001, now + config.duration);
       oscillator.connect(gain);
       gain.connect(ctx.destination);
@@ -119,13 +128,15 @@ export function useGameAudio(prefersReducedMotion) {
   const playBufferedSound = (key, { volume = 0.2, rate = 1 } = {}) => {
     const ctx = audioContextRef.current;
     const buffer = soundBuffersRef.current[key];
+    const sfxVolume = getSfxVolume();
+    if (sfxVolume <= 0) return true;
     if (!ctx || !buffer || prefersReducedMotion || ctx.state !== 'running') return false;
     try {
       const source = ctx.createBufferSource();
       const gain = ctx.createGain();
       source.buffer = buffer;
       source.playbackRate.value = rate;
-      gain.gain.value = volume;
+      gain.gain.value = volume * sfxVolume;
       source.connect(gain);
       gain.connect(ctx.destination);
       source.start(ctx.currentTime);
@@ -252,15 +263,17 @@ export function useGameAudio(prefersReducedMotion) {
   const playTimerTickSound = () => {
     const ctx = audioContextRef.current;
     const buffer = soundBuffersRef.current.timerTick;
+    const sfxVolume = getSfxVolume();
 
     stopTimerTickSound();
+    if (sfxVolume <= 0) return;
 
     if (ctx && buffer && !prefersReducedMotion && ctx.state === 'running') {
       try {
         const source = ctx.createBufferSource();
         const gain = ctx.createGain();
         source.buffer = buffer;
-        gain.gain.value = 0.18;
+        gain.gain.value = 0.18 * sfxVolume;
         source.connect(gain);
         gain.connect(ctx.destination);
         source.onended = () => {
@@ -280,7 +293,7 @@ export function useGameAudio(prefersReducedMotion) {
       }
     }
 
-    if (!ctx || prefersReducedMotion) return;
+    if (!ctx || prefersReducedMotion || sfxVolume <= 0) return;
     const now = ctx.currentTime;
     const oscillator = ctx.createOscillator();
     const gain = ctx.createGain();
@@ -288,7 +301,7 @@ export function useGameAudio(prefersReducedMotion) {
     oscillator.frequency.setValueAtTime(980, now);
     oscillator.frequency.exponentialRampToValueAtTime(760, now + 0.055);
     gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.exponentialRampToValueAtTime(0.026, now + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.026 * sfxVolume, now + 0.01);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.055);
     oscillator.connect(gain);
     gain.connect(ctx.destination);

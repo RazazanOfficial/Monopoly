@@ -1,21 +1,19 @@
 import { FaXmark } from 'react-icons/fa6';
 
 const DRAWER_ANCHOR_OFFSETS = {
-  players: 67,
-  assets: 123,
-  log: 67,
-  controls: 123,
-  rules: 179,
+  left: {
+    'بازیکن‌ها': 67,
+    'دارایی‌ها': 123,
+    'رویدادها': 179,
+  },
+  right: {
+    'کنترل بازی': 67,
+    'قوانین': 123,
+    'تنظیمات': 179,
+  },
 };
 
-const getDrawerAnchorOffset = (title, position) => {
-  if (title === 'بازیکن‌ها') return DRAWER_ANCHOR_OFFSETS.players;
-  if (title === 'دارایی‌ها') return DRAWER_ANCHOR_OFFSETS.assets;
-  if (title === 'رویدادها') return DRAWER_ANCHOR_OFFSETS.log;
-  if (title === 'کنترل بازی') return DRAWER_ANCHOR_OFFSETS.controls;
-  if (title === 'قوانین') return DRAWER_ANCHOR_OFFSETS.rules;
-  return position === 'left' ? DRAWER_ANCHOR_OFFSETS.players : DRAWER_ANCHOR_OFFSETS.log;
-};
+const getDrawerAnchorOffset = (title, position) => DRAWER_ANCHOR_OFFSETS[position]?.[title] || 67;
 
 export default function DrawerPanel({ title, open, onClose, children, position = 'left' }) {
   const sideClass = position === 'left' ? 'left-3 md:left-4' : 'right-3 md:right-4';

@@ -1,5 +1,11 @@
 export const STORAGE_KEY = 'monopoly-web-local-v5';
+export const AUDIO_SETTINGS_KEY = 'monopoly-web-audio-settings-v1';
 export const JAIL_BAIL_AMOUNT = 50;
+
+export const DEFAULT_AUDIO_SETTINGS = {
+  sfxVolume: 1,
+  musicVolume: 0.7,
+};
 
 export const drawerLabels = {
   players: 'بازیکن‌ها',
@@ -7,6 +13,7 @@ export const drawerLabels = {
   log: 'رویدادها',
   controls: 'کنترل بازی',
   rules: 'قوانین',
+  settings: 'تنظیمات',
 };
 
 export const SOUND_FILES = {
