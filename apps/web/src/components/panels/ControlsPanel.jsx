@@ -13,7 +13,6 @@ export default function ControlsPanel({ controlsMessage, canTrade, actionDisable
         <div className="flex items-center justify-between gap-3 border-b border-[#d8b895] bg-white/30 px-4 py-3">
           <div>
             <div className="text-sm font-black text-[#5a3d2b]">کنترل بازی</div>
-            <div className="mt-1 text-[11px] font-bold text-[#8b6b51]">اکشن‌های امن و مجاز همین لحظه</div>
           </div>
           <span className="rounded-full bg-black/80 px-3 py-1 text-[11px] font-black text-slate-200">زنده</span>
         </div>
@@ -45,7 +44,6 @@ export default function ControlsPanel({ controlsMessage, canTrade, actionDisable
               تعداد سهم باقی‌مانده: {pauseRequestsRemaining}
             </div>
           </div>
-          <span className="rounded-full bg-[#e8dccb] px-2 py-1 text-[10px] font-black text-[#8b6b51]">آنلاین بعداً</span>
         </div>
         <button type="button" disabled className="mt-3 flex w-full cursor-not-allowed items-center justify-center gap-2 rounded-[18px] bg-[#e8dccb] px-3 py-3 text-xs font-black text-[#a08873]">
           {isGamePaused ? 'درخواست ادامه بازی' : 'درخواست توقف بازی'}

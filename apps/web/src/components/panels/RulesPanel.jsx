@@ -21,11 +21,10 @@ export default function RulesPanel({ playerCount = 4, pauseRequestsRemaining = P
 
   return (
     <div className="space-y-3" dir="rtl">
-      <section className="overflow-hidden rounded-[24px] border border-[#d1af8c] bg-[linear-gradient(180deg,#fbf6ee_0%,#f0e0ca_100%)] text-[#6b503a] shadow-[0_10px_24px_rgba(95,67,43,0.1)]">
+      <section className="overflow-hidden rounded-[24px] border border-[#d1af8c] bg-[linear-gradient(180deg,#efe7d6_0%,#f0e0ca_100%)] text-[#6b503a] shadow-[0_10px_24px_rgba(95,67,43,0.1)]">
         <div className="flex items-center justify-between gap-3 border-b border-[#d8b895] bg-white/30 px-4 py-3">
           <div>
             <div className="text-sm font-black text-[#5a3d2b]">قوانین زمانی</div>
-            <div className="mt-1 text-[11px] font-bold text-[#8b6b51]">همه زمان‌ها بر اساس ثانیه نوشته شده‌اند.</div>
           </div>
           <span className="rounded-full bg-black/80 px-3 py-1 text-[11px] font-black text-slate-200">زمان</span>
         </div>
@@ -36,7 +35,7 @@ export default function RulesPanel({ playerCount = 4, pauseRequestsRemaining = P
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <div className="flex items-center gap-2 text-xs font-black text-[#5a3d2b]"><FaClock />{rule.title}</div>
-                  <div className="mt-1 text-[11px] font-bold leading-5 text-[#8b6b51]">{rule.detail}</div>
+                  {/* <div className="mt-1 text-[11px] font-bold leading-5 text-[#8b6b51]">{rule.detail}</div> */}
                 </div>
                 <span className="shrink-0 rounded-full bg-[#5a3d2b] px-3 py-1 text-[11px] font-black text-slate-100">{seconds(rule.valueMs)} ثانیه</span>
               </div>

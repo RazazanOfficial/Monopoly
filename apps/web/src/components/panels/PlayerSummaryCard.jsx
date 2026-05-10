@@ -4,6 +4,8 @@ import { hexToRgba } from '../../utils/color.js';
 
 export default function PlayerSummaryCard({ player, isCurrent = false }) {
   const theme = player.theme || getTokenTheme(player.tokenId);
+  const assetCount = player.propertyIds?.length || 0;
+
   return (
     <div
       dir="rtl"
@@ -19,11 +21,13 @@ export default function PlayerSummaryCard({ player, isCurrent = false }) {
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2 text-sm font-black">
             <span>بازیکن {player.playerId}</span>
+            {isCurrent ? <span className="rounded-full bg-black/80 px-2 py-0.5 text-[10px] text-slate-100">نوبت فعلی</span> : null}
             {player.bankrupt ? <span className="rounded-full bg-[#d8b2a9]/70 px-2 py-0.5 text-[10px] text-[#70423b]">ورشکسته</span> : null}
             {player.inJail ? <span className="rounded-full bg-[#ead8b2]/80 px-2 py-0.5 text-[10px] text-[#7a5a2a]">زندان</span> : null}
           </div>
-          <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] font-bold" style={{ color: '#8b6b51' }}>
-            <MoneyText amount={player.money} /><span>•</span><span>{player.propertyIds.length} ملک</span><span>•</span><span>خانه {player.position}</span>
+          <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] font-bold" style={{ color: '#8b6b51' }}>
+            <span className="rounded-full border border-[#d4b390] bg-white/45 px-2 py-0.5"><MoneyText amount={player.money} /></span>
+            <span className="rounded-full border border-[#d4b390] bg-white/45 px-2 py-0.5">تعداد دارایی: {assetCount}</span>
           </div>
         </div>
       </div>

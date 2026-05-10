@@ -485,6 +485,7 @@ export default function App() {
   const drawerButtonGroups = [
     {
       positionClass: 'left-3 md:left-4 top-[calc(env(safe-area-inset-top)+12px)]',
+      tooltipSide: 'right',
       items: [
         { key: 'players', label: 'بازیکن‌ها', icon: <FaUsers />, badge: alivePlayers.length },
         { key: 'assets', label: 'دارایی‌ها', icon: <FaHouse />, badge: currentAssets.length || null },
@@ -492,6 +493,7 @@ export default function App() {
     },
     {
       positionClass: 'right-3 md:right-4 top-[calc(env(safe-area-inset-top)+12px)]',
+      tooltipSide: 'left',
       items: [
         { key: 'log', label: 'رویدادها', icon: <FaRectangleList /> },
         { key: 'controls', label: 'کنترل', icon: <FaBars /> },
@@ -586,7 +588,7 @@ export default function App() {
       {drawerButtonGroups.map((group) => (
         <div key={group.positionClass} className={`absolute z-40 flex flex-col gap-2 ${group.positionClass}`}>
           {group.items.map((item) => (
-            <IconButton key={item.key} icon={item.icon} label={item.label} badge={item.badge} isActive={openDrawer === item.key} onClick={() => setOpenDrawer((current) => (current === item.key ? null : item.key))} />
+            <IconButton key={item.key} icon={item.icon} label={item.label} badge={item.badge} tooltipSide={group.tooltipSide} isActive={openDrawer === item.key} onClick={() => setOpenDrawer((current) => (current === item.key ? null : item.key))} />
           ))}
         </div>
       ))}
