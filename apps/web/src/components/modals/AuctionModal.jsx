@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { FaMinus, FaPlus, FaTrophy } from 'react-icons/fa6';
+import { FaCoins, FaMinus, FaPlus, FaTrophy } from 'react-icons/fa6';
 import { boardData, formatMoney } from '../constants.jsx';
+import { GAME_TIMERS_MS } from '../../game/rules.js';
 
 export default function AuctionModal({ pendingAuction, players, nowMs, onBid, onWithdraw }) {
   const [bidInputs, setBidInputs] = useState({});
@@ -68,7 +69,7 @@ export default function AuctionModal({ pendingAuction, players, nowMs, onBid, on
                 <FaCoins /> مزایده عمومی
               </div>
               <div className="mt-3 whitespace-pre-line text-[28px] leading-none font-black text-[#4f3524]">{tile.name}</div>
-              <div className="mt-2 text-sm font-bold text-[#7d5e45]">قیمت شروع {formatMoney(pendingAuction.openingBid)} است. هر پیشنهاد معتبر، تایمر را روی {Math.round((pendingAuction.durationMs || 12000) / 1000)} ثانیه برمی‌گرداند.</div>
+              <div className="mt-2 text-sm font-bold text-[#7d5e45]">قیمت شروع {formatMoney(pendingAuction.openingBid)} است. هر پیشنهاد معتبر، تایمر را روی {Math.round((pendingAuction.durationMs || GAME_TIMERS_MS.auctionBid) / 1000)} ثانیه برمی‌گرداند.</div>
             </div>
             <div className="rounded-[22px] border border-[#d4b390] bg-white/60 px-4 py-3 text-center text-[#5a3d2b]">
               <div className="text-[11px] font-black text-[#8b6b51]">{isAwarding ? 'ثبت نتیجه' : 'زمان باقی‌مانده'}</div>

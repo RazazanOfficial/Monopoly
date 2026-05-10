@@ -16,6 +16,7 @@ import DrawerPanel from './components/ui/DrawerPanel.jsx';
 import IconButton from './components/ui/IconButton.jsx';
 import { STORAGE_KEY, drawerLabels } from './config/gameUi.js';
 import { applyRoll, buildOnTile, buyPendingProperty, canBuildOnTile, canStartTrade, createInitialGameState, declineAuctionInvitation, endTurn, executeTrade, finalizeAuction, getPlayerAssets, hydrateSavedState, joinAuctionInvitation, payJailBail, resetGame, resolveAuctionInvitation, resolvePendingCard, skipPendingProperty, startPendingPropertyAuction, submitAuctionBid, withdrawFromAuction } from './game/engine.js';
+import { GAME_TIMERS_MS } from './game/rules.js';
 import { useGameAudio } from './hooks/useGameAudio.js';
 import { extractDisplayPositions } from './utils/gameUi.js';
 
@@ -50,6 +51,7 @@ export default function App() {
   const [statusBursts, setStatusBursts] = useState([]);
   const [tradeOpen, setTradeOpen] = useState(false);
   const [auctionNow, setAuctionNow] = useState(() => Date.now());
+  const [turnActionDeadline, setTurnActionDeadline] = useState(null);
 
   const boardRef = useRef(null);
   const chanceDeckRef = useRef(null);
@@ -114,8 +116,6 @@ export default function App() {
   useEffect(() => {
     const timedPendingTypes = new Set(['auction', 'auctionInvite', 'buy']);
     if (!timedPendingTypes.has(gameState.pending?.type) || !gameState.pending?.endsAt) return undefined;
-    const syncNowId = window.setTimeout(() => setAuctionNow(Date.now()), 0);
-    const tickerId = window.setInterval(() => setAuctionNow(Date.now()), 250);
     const remaining = Math.max(0, gameState.pending.endsAt - Date.now());
     const timeoutId = window.setTimeout(() => {
       if (gameState.pending?.type === 'auctionInvite') {
@@ -130,14 +130,21 @@ export default function App() {
         commitGameState(skipPendingProperty(gameState));
       }
     }, remaining + 20);
-    return () => {
-      window.clearTimeout(syncNowId);
-      window.clearInterval(tickerId);
-      window.clearTimeout(timeoutId);
-    };
+    return () => window.clearTimeout(timeoutId);
   // commitGameState intentionally uses the current render state for local prototype side effects.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gameState, gameState.pending?.type, gameState.pending?.endsAt]);
+
+  useEffect(() => {
+    const shouldTick = Boolean(gameState.pending?.endsAt || turnActionDeadline?.endsAt);
+    if (!shouldTick) return undefined;
+    const syncNowId = window.setTimeout(() => setAuctionNow(Date.now()), 0);
+    const tickerId = window.setInterval(() => setAuctionNow(Date.now()), 250);
+    return () => {
+      window.clearTimeout(syncNowId);
+      window.clearInterval(tickerId);
+    };
+  }, [gameState.pending?.endsAt, turnActionDeadline?.endsAt]);
 
   useEffect(() => {
     const pending = gameState.pending;
@@ -262,7 +269,8 @@ export default function App() {
     animationRefs.current.push(finalizeId);
   };
 
-  const handleRollDice = async () => {
+  const handleRollDice = async (options = {}) => {
+    const isAuto = Boolean(options?.isAuto);
     if (isRollLocked || isDiceRolling || isPieceAnimating || gameState.pending || gameState.winnerId || gameState.phase !== 'awaitRoll') return;
     await ensureAudioContext();
     stopAnimations();
@@ -276,7 +284,8 @@ export default function App() {
       setDiceValues(dice);
       setIsDiceRolling(false);
       const resolveAfterPauseId = window.setTimeout(() => {
-        const outcome = applyRoll(gameState, dice);
+        if (isAuto) triggerStatusBurst('تاس خودکار', 'warning');
+        const outcome = applyRoll(gameState, dice, { isAuto });
         if (dice[0] === dice[1]) {
           playDoubleSound();
           triggerStatusBurst('جفت تاس!', 'success');
@@ -294,9 +303,14 @@ export default function App() {
     animationRefs.current.push(timerId);
   };
 
-  const handleEndTurn = async () => {
+  const handleEndTurn = async (options = {}) => {
+    const isAuto = Boolean(options?.isAuto);
     await ensureAudioContext();
-    commitGameState(endTurn(gameState));
+    if (isAuto) {
+      setTradeOpen(false);
+      triggerStatusBurst('پایان خودکار نوبت', 'warning');
+    }
+    commitGameState(endTurn(gameState, { isAuto }));
   };
 
   const handlePayJailBail = async () => {
@@ -328,7 +342,39 @@ export default function App() {
     setCardReveal(null);
     setMoneyBursts([]);
     setTradeOpen(false);
+    setTurnActionDeadline(null);
   };
+
+  useEffect(() => {
+    const timerType = !gameState.pending && !gameState.winnerId && !isRollLocked && !isDiceRolling && !isPieceAnimating
+      ? gameState.phase === 'awaitRoll'
+        ? 'rollDice'
+        : gameState.phase === 'awaitEndTurn'
+          ? 'endTurn'
+          : null
+      : null;
+
+    if (!timerType) {
+      setTurnActionDeadline(null);
+      return undefined;
+    }
+
+    const durationMs = GAME_TIMERS_MS[timerType];
+    const endsAt = Date.now() + durationMs;
+    setTurnActionDeadline({ type: timerType, durationMs, endsAt });
+
+    const timeoutId = window.setTimeout(() => {
+      if (timerType === 'rollDice') {
+        handleRollDice({ isAuto: true });
+        return;
+      }
+      if (timerType === 'endTurn') handleEndTurn({ isAuto: true });
+    }, durationMs + 20);
+
+    return () => window.clearTimeout(timeoutId);
+  // The timer is recreated whenever the local turn state changes; handlers intentionally use the matching render state.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gameState, isRollLocked, isDiceRolling, isPieceAnimating]);
 
   const handleTileOpen = (tile, rect, tileIndex) => {
     const tileState = gameState.ownership[tileIndex] || { ownerPlayerId: null, houses: 0, hotel: false };
@@ -468,6 +514,17 @@ export default function App() {
           ? 'برای شروع حرکت، تاس را از روی برد پرتاب کن.'
           : 'اکنون می‌توانی معامله کنی یا نوبت را تمام کنی.';
 
+  const turnTimer = useMemo(() => {
+    if (!turnActionDeadline?.endsAt) return null;
+    const remainingMs = Math.max(0, turnActionDeadline.endsAt - auctionNow);
+    return {
+      ...turnActionDeadline,
+      remainingMs,
+      secondsLeft: Math.ceil(remainingMs / 1000),
+      progress: Math.max(0, Math.min(100, (remainingMs / turnActionDeadline.durationMs) * 100)),
+    };
+  }, [auctionNow, turnActionDeadline]);
+
   const actionDisabled = isRollLocked || isDiceRolling || isPieceAnimating || Boolean(gameState.winnerId);
 
   return (
@@ -541,6 +598,7 @@ export default function App() {
           onTradeOpen={() => setTradeOpen(true)}
           onEndTurn={handleEndTurn}
           onNewGame={handleNewGame}
+          turnTimer={turnTimer}
         />
       </DrawerPanel>
 

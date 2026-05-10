@@ -1,4 +1,4 @@
-import { FaBan, FaCheck } from 'react-icons/fa6';
+import { FaBan, FaCheck, FaHandshake } from 'react-icons/fa6';
 import { boardData, formatMoney } from '../constants.jsx';
 
 export default function AuctionInviteModal({ pendingInvite, players, nowMs, onJoin, onDecline }) {
