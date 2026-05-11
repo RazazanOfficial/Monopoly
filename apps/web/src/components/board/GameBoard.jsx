@@ -126,7 +126,7 @@ export default function GameBoard({
                 <Dice3D value={diceValues[0]} rolling={isDiceRolling} size={viewport.width < 640 ? 50 : 66} />
                 <Dice3D value={diceValues[1]} rolling={isDiceRolling} size={viewport.width < 640 ? 50 : 66} />
               </div>
-              <div className="mt-3 text-center text-[13px] font-bold text-[#8b6b51]">{diceValues[0]} + {diceValues[1]}</div>
+              <div className="mt-3 text-center text-[13px] font-bold text-[#8b6b51]"></div>
               <button
                 type="button"
                 onClick={handlePrimaryAction}

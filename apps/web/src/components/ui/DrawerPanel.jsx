@@ -29,7 +29,7 @@ export default function DrawerPanel({ title, open, onClose, children, position =
         maxHeight: `calc(100dvh - env(safe-area-inset-top) - ${anchorOffsetPx + 12}px)`,
       }}
     >
-      <div className="pointer-events-auto flex h-full flex-col overflow-hidden rounded-[28px] border border-[#c39a73] bg-[linear-gradient(180deg,#fbf4ea_0%,#f2e2cd_52%,#ead0b1_100%)] shadow-[0_26px_70px_rgba(95,67,43,0.22)]">
+      <div className="pointer-events-auto flex h-full flex-col overflow-hidden rounded-2xl border border-[#c39a73] bg-[linear-gradient(180deg,#fbf4ea_0%,#f2e2cd_52%,#ead0b1_100%)] shadow-[0_26px_70px_rgba(95,67,43,0.22)]">
         <div className="flex items-center justify-between gap-3 border-b border-[#d4b390] bg-[linear-gradient(180deg,#f7ecdc_0%,#efdbc1_100%)] px-4 py-3" dir="rtl">
           <div className="text-sm font-black text-[#5a3d2b]">{title}</div>
           <button type="button" onClick={onClose} className="flex h-9 w-9 items-center justify-center rounded-xl border-2 border-[#caa27b] bg-[linear-gradient(180deg,#fcf7ef_0%,#f1dfc7_100%)] text-[#6b4c34] transition active:scale-95" aria-label="بستن پنل"><FaXmark /></button>

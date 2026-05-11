@@ -169,6 +169,8 @@ export default function App() {
         return;
       }
       if (gameState.pending?.type === 'buy') {
+        stopUrgentTimerSound();
+        ensureAudioContext().then(() => playPurchaseSkipSound());
         commitGameState(skipPendingProperty(gameState));
       }
     }, remaining + 20);
@@ -286,6 +288,11 @@ export default function App() {
     statusBurstTimersRef.current.push(timeoutId);
   }
 
+  function stopUrgentTimerSound() {
+    urgentTickSignalRef.current = null;
+    stopTimerTickSound();
+  }
+
   function commitGameState(nextState) {
     triggerMoneyBursts(gameState, nextState);
     const newlyJailed = nextState.players.find((player, index) => player.inJail && !gameState.players[index]?.inJail);
@@ -348,33 +355,32 @@ export default function App() {
     const isAuto = Boolean(options?.isAuto);
     if (isRollLocked || isDiceRolling || isPieceAnimating || gameState.pending || gameState.winnerId || gameState.phase !== 'awaitRoll') return;
     await ensureAudioContext();
+    stopUrgentTimerSound();
     stopAnimations();
+    const dice = [Math.floor(Math.random() * 6) + 1, Math.floor(Math.random() * 6) + 1];
+    setDiceValues(dice);
     setIsRollLocked(true);
     setIsDiceRolling(true);
-    if (isAuto) playAutoRollSound();
+    if (isAuto) {
+      playAutoRollSound();
+      triggerStatusBurst('تاس خودکار', 'warning');
+    }
     playDiceRollSound();
-    const dice = [Math.floor(Math.random() * 6) + 1, Math.floor(Math.random() * 6) + 1];
-    const settleDelay = prefersReducedMotion ? 40 : (viewport.width < 640 ? 1260 : 1320);
-    const postSettlePause = prefersReducedMotion ? 0 : 1060;
+    const settleDelay = prefersReducedMotion ? 40 : 3000;
     const timerId = window.setTimeout(() => {
-      setDiceValues(dice);
       setIsDiceRolling(false);
-      const resolveAfterPauseId = window.setTimeout(() => {
-        if (isAuto) triggerStatusBurst('تاس خودکار', 'warning');
-        const outcome = applyRoll(gameState, dice, { isAuto });
-        if (dice[0] === dice[1]) {
-          playDoubleSound();
-          triggerStatusBurst('جفت تاس!', 'success');
-        }
-        if (outcome.movementPath.length === 0) {
-          setDisplayPositions(extractDisplayPositions(outcome.nextState.players));
-          commitGameState(outcome.nextState);
-          setIsRollLocked(false);
-          return;
-        }
-        animateMovement(outcome.rolledPlayerId, outcome.movementPath, outcome.nextState);
-      }, postSettlePause);
-      animationRefs.current.push(resolveAfterPauseId);
+      const outcome = applyRoll(gameState, dice, { isAuto });
+      if (dice[0] === dice[1]) {
+        playDoubleSound();
+        triggerStatusBurst('جفت تاس!', 'success');
+      }
+      if (outcome.movementPath.length === 0) {
+        setDisplayPositions(extractDisplayPositions(outcome.nextState.players));
+        commitGameState(outcome.nextState);
+        setIsRollLocked(false);
+        return;
+      }
+      animateMovement(outcome.rolledPlayerId, outcome.movementPath, outcome.nextState);
     }, settleDelay);
     animationRefs.current.push(timerId);
   };
@@ -382,6 +388,7 @@ export default function App() {
   const handleEndTurn = async (options = {}) => {
     const isAuto = Boolean(options?.isAuto);
     await ensureAudioContext();
+    stopUrgentTimerSound();
     if (isAuto) {
       playAutoEndTurnSound();
       setTradeOpen(false);
@@ -399,6 +406,7 @@ export default function App() {
   const handleSkipPending = async () => {
     if (gameState.pending?.type !== 'buy') return;
     await ensureAudioContext();
+    stopUrgentTimerSound();
     playPurchaseSkipSound();
     commitGameState(skipPendingProperty(gameState));
   };
@@ -492,6 +500,7 @@ export default function App() {
 
   const handleAuctionJoin = async (playerId) => {
     await ensureAudioContext();
+    stopUrgentTimerSound();
     const nextState = joinAuctionInvitation(gameState, playerId);
     if (nextState !== gameState) playBuyPromptSound();
     commitGameState(nextState);
@@ -499,6 +508,7 @@ export default function App() {
 
   const handleAuctionDecline = async (playerId) => {
     await ensureAudioContext();
+    stopUrgentTimerSound();
     const nextState = declineAuctionInvitation(gameState, playerId);
     if (nextState !== gameState) playAuctionWithdrawSound();
     commitGameState(nextState);
@@ -506,6 +516,7 @@ export default function App() {
 
   const handleAuctionBid = async (playerId, amount) => {
     await ensureAudioContext();
+    stopUrgentTimerSound();
     const previousHistoryLength = gameState.pending?.bidHistory?.length || 0;
     const nextState = submitAuctionBid(gameState, playerId, amount);
     const nextHistoryLength = nextState.pending?.bidHistory?.length || 0;
@@ -515,6 +526,7 @@ export default function App() {
 
   const handleAuctionWithdraw = async (playerId) => {
     await ensureAudioContext();
+    stopUrgentTimerSound();
     const previousWithdrawnLength = gameState.pending?.withdrawnPlayerIds?.length || 0;
     const nextState = withdrawFromAuction(gameState, playerId);
     const nextWithdrawnLength = nextState.pending?.withdrawnPlayerIds?.length || 0;
@@ -666,9 +678,15 @@ export default function App() {
         activePlayer={activePlayer}
         boardRect={boardRect}
         auctionNow={auctionNow}
-        onBuyPending={() => commitGameState(buyPendingProperty(gameState))}
+        onBuyPending={() => {
+          stopUrgentTimerSound();
+          commitGameState(buyPendingProperty(gameState));
+        }}
         onSkipPending={handleSkipPending}
-        onStartAuction={() => commitGameState(startPendingPropertyAuction(gameState))}
+        onStartAuction={() => {
+          stopUrgentTimerSound();
+          commitGameState(startPendingPropertyAuction(gameState));
+        }}
         displayPositions={displayPositions}
         steppedOnTile={steppedOnTile}
         handleTileOpen={handleTileOpen}

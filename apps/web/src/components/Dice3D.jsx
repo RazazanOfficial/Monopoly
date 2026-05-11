@@ -16,6 +16,9 @@ const Dice3D = ({ value, rolling, size = 64 }) => {
   const faceClasses =
     'absolute h-full w-full flex items-center justify-center bg-gradient-to-br from-[#fbf8f0] via-[#f1e8d7] to-[#dfd0b7] border-[1px] border-[#8c7a63] text-4xl font-black text-[#513c2a]';
 
+  const finalRotation = getRotation(value);
+  const rollingRotation = `${finalRotation} rotateX(1080deg) rotateY(1440deg) rotateZ(720deg)`;
+
   return (
     <div style={{ width: size, height: size, perspective: '900px' }}>
       <div
@@ -31,11 +34,9 @@ const Dice3D = ({ value, rolling, size = 64 }) => {
           style={{
             transformStyle: 'preserve-3d',
             transition: rolling
-              ? 'transform 1.28s cubic-bezier(0.18, 0.88, 0.22, 1)'
-              : 'transform 1.08s cubic-bezier(0.18, 0.86, 0.32, 1.12)',
-            transform: rolling
-              ? 'rotateX(1260deg) rotateY(1800deg) rotateZ(720deg)'
-              : getRotation(value),
+              ? 'transform 3s cubic-bezier(0.16, 0.82, 0.2, 1)'
+              : 'none',
+            transform: rolling ? rollingRotation : finalRotation,
           }}
         >
           <div className={faceClasses} style={{ transform: `rotateY(0deg) translateZ(${tz}px)` }}>1</div>
