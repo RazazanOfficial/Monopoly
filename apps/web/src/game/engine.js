@@ -1,12 +1,13 @@
 import { ALL_TOKENS, PLAYER_COUNTS, STARTING_MONEY, PASS_GO_AMOUNT, JAIL_POSITION, getTokenTheme } from './tokens.js';
 import { boardData, boardLength, getGroupTileIndexes } from './board.js';
 import { chanceCards, chestCards } from './cards.js';
+import { GAME_TIMERS_MS } from './rules.js';
 
 const AUCTION_OPENING_BID = 10;
-const AUCTION_JOIN_DURATION_MS = 15000;
-const AUCTION_DURATION_MS = 12000;
-const AUCTION_AWARD_DISPLAY_MS = 3000;
-const BUY_PROMPT_DURATION_MS = 20000;
+const AUCTION_JOIN_DURATION_MS = GAME_TIMERS_MS.auctionInvite;
+const AUCTION_DURATION_MS = GAME_TIMERS_MS.auctionBid;
+const AUCTION_AWARD_DISPLAY_MS = GAME_TIMERS_MS.auctionAwardDisplay;
+const BUY_PROMPT_DURATION_MS = GAME_TIMERS_MS.buyPrompt;
 const JAIL_BAIL_AMOUNT = 50;
 const JAIL_FREE_RELEASE_AFTER_FAILED_ROLLS = 3;
 
