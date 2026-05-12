@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { FaDollarSign } from "react-icons/fa6";
 import {
   FaTimes,
   FaHome,
@@ -16,6 +17,9 @@ import {
   FaDoorClosed,
   FaPlay,
   FaGavel,
+  FaShoppingCart,
+  FaForward,
+  FaHammer,
 } from "react-icons/fa";
 import "../styles/ModalTileInfo.css";
 
@@ -96,7 +100,7 @@ const getSpecialHint = (tile) => {
   return "این یک خانه‌ی ویژه است و جدول خرید/اجاره‌ی ملکی ندارد.";
 };
 
-export default function ModalTileInfo({ tile, isOpen, onClose, originRect, boardRect }) {
+export default function ModalTileInfo({ tile, isOpen, onClose, originRect, boardRect, mode = 'info', subtitle = null, note = null, footer = null, actions = [] }) {
   const [animate, setAnimate] = useState(false);
   const closeTimerRef = useRef(null);
   const rafRef = useRef(null);
@@ -131,15 +135,13 @@ export default function ModalTileInfo({ tile, isOpen, onClose, originRect, board
       rafRef.current = null;
     }
 
-    if (isOpen && originRect) {
-      setAnimate(false);
-      rafRef.current = window.requestAnimationFrame(() => setAnimate(true));
-      return () => {
-        if (rafRef.current) window.cancelAnimationFrame(rafRef.current);
-      };
-    }
+    rafRef.current = window.requestAnimationFrame(() => {
+      setAnimate(Boolean(isOpen));
+    });
 
-    setAnimate(false);
+    return () => {
+      if (rafRef.current) window.cancelAnimationFrame(rafRef.current);
+    };
   }, [isOpen, originRect, tile]);
 
   useEffect(() => {
@@ -149,8 +151,10 @@ export default function ModalTileInfo({ tile, isOpen, onClose, originRect, board
     };
   }, []);
 
+  const isPendingMode = mode === 'pending';
+
   const handleClose = () => {
-    if (!isOpen) return;
+    if (isPendingMode || !isOpen) return;
     if (closeTimerRef.current) window.clearTimeout(closeTimerRef.current);
     setAnimate(false);
     closeTimerRef.current = window.setTimeout(() => {
@@ -164,15 +168,20 @@ export default function ModalTileInfo({ tile, isOpen, onClose, originRect, board
 
     if (tile.type === "property") {
       const rents = tile.rentTable || [];
-      return [
-        { label: "اجاره پایه", value: rents[0], icon: FaMoneyBillWave },
-        { label: "با ست کامل رنگی", value: rents[0] ? rents[0] * 2 : null, icon: FaCoins },
-        { label: "۱ خانه", value: rents[1], icon: FaHome },
-        { label: "۲ خانه", value: rents[2], icon: FaHome },
-        { label: "۳ خانه", value: rents[3], icon: FaHome },
-        { label: "۴ خانه", value: rents[4], icon: FaHome },
-        { label: "هتل", value: rents[5], icon: FaHotel },
-      ];
+      return {
+        rentRows: [
+          { label: "اجاره پایه", value: rents[0], icon: FaMoneyBillWave },
+          { label: "اجاره با ست", value: rents[0] ? rents[0] * 2 : null, icon: FaCoins },
+          { label: "1 خانه", value: rents[1], icon: FaHome },
+          { label: "2 خانه", value: rents[2], icon: FaHome },
+          { label: "3 خانه", value: rents[3], icon: FaHome },
+          { label: "هتل", value: rents[4], icon: FaHotel },
+        ],
+        profitRows: [
+          { label: "سود هر خانه", value: tile.houseProfit, icon: FaCoins },
+          { label: "سود هر هتل", value: tile.hotelProfit, icon: FaHotel },
+        ],
+      };
     }
 
     if (tile.type === "railroad") {
@@ -196,6 +205,11 @@ export default function ModalTileInfo({ tile, isOpen, onClose, originRect, board
 
   const watermarks = useMemo(() => getWatermarks(tile), [tile]);
   const specialHint = useMemo(() => getSpecialHint(tile), [tile]);
+  const actionIcons = {
+    buy: FaShoppingCart,
+    auction: FaHammer,
+    skip: FaForward,
+  };
 
   if (!isOpen && !animate && !originRect) return null;
 
@@ -239,33 +253,36 @@ export default function ModalTileInfo({ tile, isOpen, onClose, originRect, board
             })}
           </div>
 
-          <button className="tile-modal-close cursor-pointer" onClick={handleClose} aria-label="بستن مودال">
-            <FaTimes />
-          </button>
+          {!isPendingMode ? (
+            <button className="tile-modal-close cursor-pointer" onClick={handleClose} aria-label="بستن مودال">
+              <FaTimes />
+            </button>
+          ) : null}
 
-          <div className="tile-modal-content">
+          <div className={`tile-modal-content ${isPendingMode ? 'tile-modal-content--compact' : ''}`}>
             <div className={`tile-modal-header ${accentBorder}`}>
               <div className="tile-modal-header__title-wrap">
                 <h2 className="tile-modal-title">{tile?.name}</h2>
-                <div className="tile-modal-subtitle">{tileTypeLabel(tile)}</div>
+                <div className="tile-modal-subtitle">{subtitle || tileTypeLabel(tile)}</div>
               </div>
             </div>
 
             {showPriceBox && (
               <div className="tile-modal-pricebox">
+                <span className="tile-modal-pricebox__watermark" aria-hidden="true"><FaDollarSign /></span>
                 <span className="tile-modal-pricebox__label">قیمت خرید</span>
                 <span className="tile-modal-pricebox__value">{formatMoney(tile?.price)}</span>
               </div>
             )}
 
             {tile?.type === "property" && (
-              <div className="tile-modal-section">
-                <div className="tile-modal-section__title">جدول اجاره</div>
-                <div className="tile-modal-rentlist">
-                  {specialRows.map((row) => {
+              <div className={`tile-modal-section ${isPendingMode ? 'tile-modal-section--compact' : ''}`}>
+                <div className="tile-modal-section__title">جدول اجاره و درآمد</div>
+                <div className={`tile-modal-rentlist tile-modal-rentlist--property ${isPendingMode ? 'tile-modal-rentlist--compact' : ''}`}>
+                  {specialRows.rentRows.map((row) => {
                     const Icon = row.icon;
                     return (
-                      <div key={row.label} className={`tile-modal-rentrow ${accentBorder}`}>
+                      <div key={row.label} className={`tile-modal-rentrow ${isPendingMode ? 'tile-modal-rentrow--compact' : ''} ${accentBorder}`}>
                         <div className="tile-modal-rentrow__left">
                           <span className={`tile-modal-rentrow__icon ${accentText}`}>
                             <Icon />
@@ -277,7 +294,26 @@ export default function ModalTileInfo({ tile, isOpen, onClose, originRect, board
                     );
                   })}
                 </div>
-                <div className="tile-modal-note">در مونوپولی کلاسیک، بعد از ۴ خانه، هتل جایگزین می‌شود.</div>
+                <div className="tile-modal-divider tile-modal-divider--full">
+                  <span>درآمد مالک</span>
+                </div>
+                <div className="tile-modal-rentlist tile-modal-rentlist--profits">
+                  {specialRows.profitRows.map((row) => {
+                    const Icon = row.icon;
+                    return (
+                      <div key={row.label} className={`tile-modal-rentrow ${isPendingMode ? 'tile-modal-rentrow--compact' : ''} ${accentBorder}`}>
+                        <div className="tile-modal-rentrow__left">
+                          <span className={`tile-modal-rentrow__icon ${accentText}`}>
+                            <Icon />
+                          </span>
+                          <span className="tile-modal-rentrow__label">{row.label}</span>
+                        </div>
+                        <span className="tile-modal-rentrow__value">{formatMoney(row.value)}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+                <div className="tile-modal-note">{note || 'ساخت‌وساز روی ملک، اجاره را مرحله‌به‌مرحله بیشتر می‌کند و اگر روی ملک توسعه‌یافتهٔ خودت فرود بیایی، سود ساخت را از بانک می‌گیری.'}</div>
               </div>
             )}
 
@@ -288,14 +324,14 @@ export default function ModalTileInfo({ tile, isOpen, onClose, originRect, board
                   {specialRows.map((row) => {
                     const Icon = row.icon;
                     return (
-                      <div key={row.label} className={`tile-modal-rentrow ${accentBorder}`}>
+                      <div key={row.label} className={`tile-modal-rentrow ${isPendingMode ? 'tile-modal-rentrow--compact' : ''} ${accentBorder}`}>
                         <div className="tile-modal-rentrow__left">
                           <span className={`tile-modal-rentrow__icon ${accentText}`}>
                             <Icon />
                           </span>
                           <span className="tile-modal-rentrow__label">{row.label}</span>
                         </div>
-                        <span className="tile-modal-rentrow__value">{row.value}</span>
+                        <span className="tile-modal-rentrow__value">{formatMoney(row.value)}</span>
                       </div>
                     );
                   })}
@@ -310,14 +346,14 @@ export default function ModalTileInfo({ tile, isOpen, onClose, originRect, board
                   {specialRows.map((row) => {
                     const Icon = row.icon;
                     return (
-                      <div key={row.label} className={`tile-modal-rentrow ${accentBorder}`}>
+                      <div key={row.label} className={`tile-modal-rentrow ${isPendingMode ? 'tile-modal-rentrow--compact' : ''} ${accentBorder}`}>
                         <div className="tile-modal-rentrow__left">
                           <span className={`tile-modal-rentrow__icon ${accentText}`}>
                             <Icon />
                           </span>
                           <span className="tile-modal-rentrow__label">{row.label}</span>
                         </div>
-                        <span className="tile-modal-rentrow__value">{row.value}</span>
+                        <span className="tile-modal-rentrow__value">{formatMoney(row.value)}</span>
                       </div>
                     );
                   })}
@@ -340,6 +376,23 @@ export default function ModalTileInfo({ tile, isOpen, onClose, originRect, board
                 </div>
               </div>
             )}
+            {footer}
+
+            {actions.length ? (
+              <div className="tile-modal-actions">
+                {actions.map((action) => {
+                  const ActionIcon = actionIcons[action.key] || FaCoins;
+                  const isDisabled = Boolean(action.disabled);
+                  return (
+                    <button key={action.key || action.label} type="button" onClick={isDisabled ? undefined : action.onClick} disabled={isDisabled} aria-disabled={isDisabled} className={`tile-modal-action-btn tile-modal-action-btn--${action.variant || 'neutral'}`}>
+                      <span className="tile-modal-action-btn__watermark" aria-hidden="true"><ActionIcon /></span>
+                      <span className="tile-modal-action-btn__mainIcon" aria-hidden="true"><ActionIcon /></span>
+                      <span className="tile-modal-action-btn__label">{action.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
           </div>
         </div>
       </div>

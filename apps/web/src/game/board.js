@@ -1,12 +1,12 @@
 export const GROUP_CONFIG = {
-  brown: { label: 'قهوه‌ای', houseCost: 50, rentTable: [2, 10, 30, 90, 160, 250] },
-  lightBlue: { label: 'آبی روشن', houseCost: 50, rentTable: [6, 30, 90, 270, 400, 550] },
-  pink: { label: 'صورتی', houseCost: 100, rentTable: [10, 50, 150, 450, 625, 750] },
-  orange: { label: 'نارنجی', houseCost: 100, rentTable: [14, 70, 200, 550, 750, 950] },
-  red: { label: 'قرمز', houseCost: 150, rentTable: [18, 90, 250, 700, 875, 1050] },
-  yellow: { label: 'زرد', houseCost: 150, rentTable: [22, 110, 330, 800, 975, 1150] },
-  green: { label: 'سبز', houseCost: 200, rentTable: [26, 130, 390, 900, 1100, 1275] },
-  darkBlue: { label: 'آبی تیره', houseCost: 200, rentTable: [35, 175, 500, 1100, 1300, 1500] },
+  brown: { label: 'قهوه‌ای', houseCost: 50, rentTable: [2, 10, 30, 90, 250] },
+  lightBlue: { label: 'آبی روشن', houseCost: 50, rentTable: [6, 30, 90, 270, 550] },
+  pink: { label: 'صورتی', houseCost: 100, rentTable: [10, 50, 150, 450, 750] },
+  orange: { label: 'نارنجی', houseCost: 100, rentTable: [14, 70, 200, 550, 950] },
+  red: { label: 'قرمز', houseCost: 150, rentTable: [18, 90, 250, 700, 1050] },
+  yellow: { label: 'زرد', houseCost: 150, rentTable: [22, 110, 330, 800, 1150] },
+  green: { label: 'سبز', houseCost: 200, rentTable: [26, 130, 390, 900, 1275] },
+  darkBlue: { label: 'آبی تیره', houseCost: 200, rentTable: [35, 175, 500, 1100, 1500] },
 };
 
 const propertyTile = (name, group, price) => ({
@@ -16,6 +16,8 @@ const propertyTile = (name, group, price) => ({
   group,
   groupLabel: GROUP_CONFIG[group].label,
   houseCost: GROUP_CONFIG[group].houseCost,
+  houseProfit: GROUP_CONFIG[group].houseCost,
+  hotelProfit: GROUP_CONFIG[group].houseCost * 4,
   rentTable: GROUP_CONFIG[group].rentTable,
   styleKey: group,
 });

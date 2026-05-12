@@ -1,7 +1,7 @@
 .tile-modal-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(5, 10, 20, 0);
+  background: rgba(90, 61, 43, 0);
   backdrop-filter: blur(0px) saturate(110%);
   z-index: 2000;
   padding: 16px;
@@ -10,8 +10,8 @@
 }
 
 .tile-modal-overlay.visible {
-  background: rgba(5, 10, 20, 0.52);
-  backdrop-filter: blur(0.2px) saturate(135%);
+  background: rgba(110, 92, 81, 0.13);
+  backdrop-filter: blur(0.2px) saturate(115%);
   opacity: 1;
 }
 
@@ -23,8 +23,10 @@
 }
 
 .tile-modal-card {
-  width: min(92vw, 430px);
-  height: min(84dvh, 760px);
+  pointer-events: auto;
+  width: min(94vw, 460px);
+  height: auto;
+  max-height: min(84dvh, 760px);
   position: relative;
   overflow: hidden;
   border-width: 4px;
@@ -124,8 +126,8 @@
   display: flex;
   flex-direction: column;
   padding: 18px 16px 16px;
-  gap: 14px;
-  overflow: auto;
+  gap: 12px;
+  overflow: hidden;
 }
 
 .tile-modal-header {
@@ -173,6 +175,7 @@
 }
 
 .tile-modal-pricebox {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -182,6 +185,20 @@
   border-radius: 22px;
   background: rgba(255, 255, 255, 0.32);
   backdrop-filter: blur(8px);
+}
+
+
+.tile-modal-pricebox__watermark {
+  position: absolute;
+  inset-inline-start: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 2.2rem;
+  opacity: 0.12;
+  pointer-events: none;
 }
 
 .tile-modal-pricebox__label {
@@ -209,11 +226,11 @@
 }
 
 .tile-modal-rentlist {
-  display: flex;
-  flex-direction: column;
-  gap: 9px;
-  overflow: auto;
-  padding-right: 4px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+  overflow: visible;
+  padding-right: 0;
 }
 
 .tile-modal-rentrow {
@@ -221,7 +238,8 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 12px 14px;
+  min-height: 50px;
+  padding: 8px 10px;
   border-width: 1px;
   border-style: solid;
   border-radius: 18px;
@@ -246,13 +264,14 @@
 
 .tile-modal-rentrow__label {
   font-weight: 800;
-  font-size: 0.95rem;
-  white-space: nowrap;
+  font-size: 0.88rem;
+  white-space: normal;
+  line-height: 1.3;
 }
 
 .tile-modal-rentrow__value {
   font-weight: 900;
-  font-size: 1rem;
+  font-size: 0.95rem;
   white-space: nowrap;
 }
 
@@ -290,7 +309,7 @@
 @media (max-width: 640px) {
   .tile-modal-card {
     width: min(92vw, 380px);
-    height: min(82dvh, 700px);
+    max-height: min(82dvh, 700px);
     border-radius: 30px;
   }
 
@@ -306,5 +325,302 @@
   .tile-modal-close {
     top: 12px;
     left: 12px;
+  }
+}
+
+
+.tile-modal-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 4px 2px;
+  font-size: 0.76rem;
+  font-weight: 900;
+  opacity: 0.92;
+}
+
+.tile-modal-divider::before,
+.tile-modal-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: rgba(15, 23, 42, 0.28);
+}
+
+
+.tile-pending-card {
+  width: min(94vw, 430px);
+  border: 4px solid #475569;
+  border-radius: 34px;
+  background: linear-gradient(180deg, #fbf7ef 0%, #f2ece2 100%);
+  box-shadow: 0 24px 70px rgba(2, 6, 23, 0.66);
+  position: relative;
+  overflow: hidden;
+}
+
+.tile-pending-card__stripe {
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  height: 14px;
+  border-bottom-width: 2px;
+  border-bottom-style: solid;
+}
+
+.tile-modal-content--compact {
+  overflow: hidden;
+  padding-top: 18px;
+}
+
+.tile-modal-pricebox--solid {
+  background: rgba(255,255,255,0.72);
+  backdrop-filter: none;
+}
+
+.tile-modal-section--compact {
+  gap: 8px;
+}
+
+.tile-modal-rentlist--compact {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+  overflow: visible;
+  padding-right: 0;
+}
+
+.tile-modal-rentrow--compact {
+  min-height: 56px;
+  padding: 10px 12px;
+  background: rgba(255,255,255,0.72);
+  backdrop-filter: none;
+}
+
+.tile-modal-rentrow--compact .tile-modal-rentrow__label {
+  white-space: normal;
+  line-height: 1.45;
+}
+
+.tile-modal-divider--full {
+  grid-column: 1 / -1;
+  margin-top: 2px;
+  margin-bottom: 2px;
+}
+
+
+.tile-modal-rentlist--property {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.tile-modal-rentlist--profits {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.tile-modal-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.tile-modal-actions > :last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
+.tile-modal-action-btn {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  min-height: 56px;
+  border-radius: 18px;
+  border: 2px solid rgba(155, 115, 80, 0.42);
+  padding: 12px 14px;
+  font-size: 0.96rem;
+  font-weight: 900;
+  box-shadow: 0 8px 18px rgba(95, 67, 43, 0.10), inset 0 1px 0 rgba(255,255,255,0.34);
+  transition: transform 0.16s ease, filter 0.16s ease, box-shadow 0.16s ease;
+}
+
+.tile-modal-action-btn::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: repeating-linear-gradient(135deg, rgba(255,255,255,0.18) 0 8px, rgba(255,255,255,0.05) 8px 16px);
+  pointer-events: none;
+}
+
+.tile-modal-action-btn:hover {
+  filter: brightness(1.015);
+  box-shadow: 0 10px 20px rgba(95, 67, 43, 0.13), inset 0 1px 0 rgba(255,255,255,0.38);
+}
+
+.tile-modal-action-btn:active {
+  transform: scale(0.99);
+}
+
+.tile-modal-action-btn__watermark {
+  position: absolute;
+  inset-inline-end: 8px;
+  bottom: -12px;
+  z-index: 0;
+  font-size: 2.45rem;
+  opacity: 0.08;
+  pointer-events: none;
+}
+
+.tile-modal-action-btn__mainIcon {
+  position: relative;
+  z-index: 1;
+  font-size: 1.05rem;
+  line-height: 1;
+  opacity: 0.72;
+}
+
+.tile-modal-action-btn__label {
+  position: relative;
+  z-index: 1;
+}
+
+.tile-modal-action-btn--success {
+  background: linear-gradient(180deg, #e5f2d8 0%, #c9dfb7 100%);
+  border-color: #9bb985;
+  color: #3f5f35;
+}
+
+.tile-modal-action-btn--neutral {
+  background: linear-gradient(180deg, #f4ded8 0%, #e9c6be 100%);
+  border-color: #d19a8f;
+  color: #75453d;
+}
+
+.tile-modal-action-btn--warning {
+  background: linear-gradient(180deg, #f5e7c7 0%, #e7cc98 100%);
+  border-color: #caa56b;
+  color: #72552b;
+}
+
+@media (max-width: 640px) {
+  .tile-modal-rentlist,
+  .tile-modal-rentlist--compact,
+  .tile-modal-rentlist--property {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px;
+  }
+
+  .tile-modal-rentrow,
+  .tile-modal-rentrow--compact {
+    min-height: 52px;
+    padding: 9px 10px;
+  }
+
+  .tile-modal-title {
+    font-size: clamp(1.35rem, 4vw, 1.85rem);
+  }
+
+  .tile-modal-subtitle {
+    font-size: 0.85rem;
+  }
+
+  .tile-modal-actions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+
+.tile-buy-timer {
+  margin-top: 2px;
+  border: 1px solid #d7b695;
+  background: rgba(255,255,255,0.52);
+  border-radius: 18px;
+  padding: 8px 10px;
+  text-align: center;
+  font-size: 0.78rem;
+  font-weight: 900;
+  color: #6b503a;
+}
+
+.tile-buy-timer__text span {
+  color: #9d6b2f;
+  font-size: 0.95rem;
+}
+
+.tile-buy-timer__bar {
+  margin-top: 6px;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #dfcfb6;
+}
+
+.tile-buy-timer__fill {
+  height: 100%;
+  border-radius: 999px;
+  background: #b88a5c;
+  transition: width 0.2s ease;
+}
+
+.tile-modal-content--compact {
+  gap: 8px;
+  padding: 14px 14px 12px;
+  overflow: visible;
+}
+
+.tile-modal-content--compact .tile-modal-header {
+  padding: 14px 8px 8px;
+}
+
+.tile-modal-content--compact .tile-modal-section {
+  gap: 6px;
+}
+
+.tile-modal-content--compact .tile-modal-note {
+  display: none;
+}
+
+.tile-modal-content--compact .tile-modal-rentrow {
+  min-height: 44px;
+  padding: 7px 9px;
+}
+
+.tile-modal-content--compact .tile-modal-actions {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.tile-modal-content--compact .tile-modal-actions > :last-child:nth-child(odd) {
+  grid-column: auto;
+}
+
+.tile-modal-content--compact .tile-modal-action-btn {
+  min-height: 48px;
+  padding: 9px 10px;
+  border-radius: 16px;
+  font-size: 0.82rem;
+  gap: 7px;
+}
+
+.tile-modal-content--compact .tile-modal-action-btn__watermark {
+  font-size: 2rem;
+  bottom: -10px;
+}
+
+@media (max-width: 640px) {
+  .tile-modal-content--compact .tile-modal-actions {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .tile-modal-content--compact .tile-modal-action-btn {
+    min-height: 46px;
+    padding: 8px 7px;
+    font-size: 0.74rem;
+  }
+
+  .tile-modal-content--compact .tile-modal-action-btn__mainIcon {
+    display: none;
   }
 }

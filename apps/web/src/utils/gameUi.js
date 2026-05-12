@@ -1,4 +1,5 @@
-import { LOG_TONE_STYLES } from '../config/gameUi.js';
+import { getLogToneStyle } from './logUi.js';
+export { getLogToneStyle };
 import { formatMoney } from '../components/constants.jsx';
 
 export const extractDisplayPositions = (players) => players.map((player) => player.position);
@@ -41,5 +42,3 @@ export const getPendingRows = (tile) => {
   }
   return [];
 };
-
-export const getLogToneStyle = (tone) => LOG_TONE_STYLES[tone] || LOG_TONE_STYLES.neutral;

@@ -3,39 +3,40 @@ const Dice3D = ({ value, rolling, size = 64 }) => {
 
   const getRotation = (val) => {
     switch (val) {
-      case 1: return "rotateX(0deg) rotateY(0deg)";
-      case 2: return "rotateX(0deg) rotateY(-90deg)";
-      case 3: return "rotateX(0deg) rotateY(180deg)";
-      case 4: return "rotateX(0deg) rotateY(90deg)";
-      case 5: return "rotateX(-90deg) rotateY(0deg)";
-      case 6: return "rotateX(90deg) rotateY(0deg)";
-      default: return "rotateX(0deg) rotateY(0deg)";
+      case 1: return 'rotateX(0deg) rotateY(0deg)';
+      case 2: return 'rotateX(0deg) rotateY(-90deg)';
+      case 3: return 'rotateX(0deg) rotateY(180deg)';
+      case 4: return 'rotateX(0deg) rotateY(90deg)';
+      case 5: return 'rotateX(-90deg) rotateY(0deg)';
+      case 6: return 'rotateX(90deg) rotateY(0deg)';
+      default: return 'rotateX(0deg) rotateY(0deg)';
     }
   };
 
   const faceClasses =
-    "absolute w-full h-full flex items-center justify-center bg-gradient-to-br from-[#f8f9fa] to-[#e9ecef] border-[1px] border-gray-300 text-4xl font-black text-slate-800";
+    'absolute h-full w-full flex items-center justify-center bg-gradient-to-br from-[#fbf8f0] via-[#f1e8d7] to-[#dfd0b7] border-[1px] border-[#8c7a63] text-4xl font-black text-[#513c2a]';
+
+  const finalRotation = getRotation(value);
+  const rollingRotation = `${finalRotation} rotateX(1080deg) rotateY(1440deg) rotateZ(720deg)`;
 
   return (
-    <div style={{ width: size, height: size, perspective: "800px" }}>
+    <div style={{ width: size, height: size, perspective: '900px' }}>
       <div
         style={{
-          width: "100%",
-          height: "100%",
-          transformStyle: "preserve-3d",
-          transform: "rotateX(-10deg) rotateY(15deg)",
+          width: '100%',
+          height: '100%',
+          transformStyle: 'preserve-3d',
+          transform: 'rotateX(-12deg) rotateY(18deg)',
         }}
       >
         <div
-          className="w-full h-full relative"
+          className="relative h-full w-full"
           style={{
-            transformStyle: "preserve-3d",
+            transformStyle: 'preserve-3d',
             transition: rolling
-              ? "transform 0.8s ease-in-out"
-              : "transform 1s cubic-bezier(0.175, 0.885, 0.32, 1.275)",
-            transform: rolling
-              ? "rotateX(720deg) rotateY(1080deg) rotateZ(360deg)"
-              : getRotation(value),
+              ? 'transform 3s cubic-bezier(0.16, 0.82, 0.2, 1)'
+              : 'none',
+            transform: rolling ? rollingRotation : finalRotation,
           }}
         >
           <div className={faceClasses} style={{ transform: `rotateY(0deg) translateZ(${tz}px)` }}>1</div>

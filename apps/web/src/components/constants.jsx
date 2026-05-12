@@ -1,3 +1,4 @@
+/* eslint-disable react-refresh/only-export-components */
 import { FaTrain, FaQuestion, FaGift, FaCoins, FaLightbulb, FaWater, FaCar, FaGavel, FaPlay, FaLock, FaHome } from 'react-icons/fa';
 import { boardData as rawBoardData, getTilePosition, getTileSide, formatMoney, GROUP_CONFIG } from '../game/board.js';
 
