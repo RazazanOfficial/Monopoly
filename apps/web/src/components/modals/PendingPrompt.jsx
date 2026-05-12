@@ -19,13 +19,13 @@ export default function PendingPrompt({ pendingTile, pendingBuy, currentPlayer, 
       boardRect={boardRect}
       mode="pending"
       subtitle={`فرصت خرید برای بازیکن ${currentPlayer.playerId}`}
-      note={`۲۰ ثانیه فرصت خرید داری؛ پایان زمان یعنی رد خودکار ملک.`}
+      note={`۲۰ ثانیه فرصت خرید داری؛ پایان زمان = رد خودکار ملک`}
       footer={(
         <TimerStatusBox
           label="فرصت خرید"
           secondsLeft={secondsLeft}
           progress={progress}
-          helperText="پایان زمان یعنی رد خودکار ملک."
+          helperText="پایان زمان = رد خودکار ملک"
           isUrgent={isTimeWarning}
           compact
           className="w-full"
