@@ -1,19 +1,23 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 import request from 'supertest';
+import { env } from '../src/config/env.js';
+import { closeDatabase } from '../src/db/connection.js';
 import { createMonopolyServer } from '../src/createServer.js';
 
 const silentLogger = { log() {}, error() {}, warn() {} };
+const testEnv = { ...env, databasePath: ':memory:' };
 
 describe('HTTP API', () => {
   let server;
 
   before(() => {
-    server = createMonopolyServer({ logger: silentLogger });
+    server = createMonopolyServer({ logger: silentLogger, env: testEnv });
   });
 
   after(async () => {
     await new Promise((resolve) => server.io.close(resolve));
+    closeDatabase(server.database);
   });
 
   it('returns health information under the API prefix', async () => {

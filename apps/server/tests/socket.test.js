@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 import { io as createSocketClient } from 'socket.io-client';
+import { env } from '../src/config/env.js';
+import { closeDatabase } from '../src/db/connection.js';
 import { createMonopolyServer } from '../src/createServer.js';
 
 const silentLogger = { log() {}, error() {}, warn() {} };
 const TEST_TIMEOUT_MS = 4_000;
+const testEnv = { ...env, databasePath: ':memory:' };
 
 function waitForSocketEvent(socket, eventName) {
   return new Promise((resolve, reject) => {
@@ -39,7 +42,7 @@ describe('Socket.IO diagnostics', () => {
   let baseUrl;
 
   before(async () => {
-    server = createMonopolyServer({ logger: silentLogger });
+    server = createMonopolyServer({ logger: silentLogger, env: testEnv });
 
     await new Promise((resolve) => {
       server.httpServer.listen(0, '127.0.0.1', resolve);
@@ -52,6 +55,7 @@ describe('Socket.IO diagnostics', () => {
   after(async () => {
     await new Promise((resolve) => server.io.close(resolve));
     await new Promise((resolve) => server.httpServer.close(resolve));
+    closeDatabase(server.database);
   });
 
   it('welcomes a connected client and responds to ping acknowledgements', async () => {

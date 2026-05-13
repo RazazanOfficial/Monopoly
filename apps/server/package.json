@@ -6,11 +6,14 @@
   "scripts": {
     "dev": "node --watch src/index.js",
     "start": "node src/index.js",
-    "check": "node --check src/index.js && node --check src/createServer.js && node --check src/config/env.js && node --check src/socket/registerSocketHandlers.js",
+    "check": "node --check src/index.js && node --check src/createServer.js && node --check src/config/env.js && node --check src/db/connection.js && node --check src/db/migrations.js && node --check src/db/runMigrationsCli.js && node --check src/socket/registerSocketHandlers.js && node --check src/utils/terminal.js",
+    "db:migrate": "node src/db/runMigrationsCli.js",
     "test": "node --test"
   },
   "dependencies": {
+    "better-sqlite3": "^12.4.6",
     "cors": "^2.8.5",
+    "dotenv": "^17.2.3",
     "express": "^5.1.0",
     "socket.io": "^4.8.1"
   },

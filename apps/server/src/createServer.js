@@ -3,6 +3,8 @@ import cors from 'cors';
 import express from 'express';
 import { Server } from 'socket.io';
 import { env as defaultEnv, isAllowedOrigin as defaultIsAllowedOrigin } from './config/env.js';
+import { openDatabase } from './db/connection.js';
+import { runMigrations } from './db/migrations.js';
 import { registerSocketHandlers } from './socket/registerSocketHandlers.js';
 
 const buildHealthPayload = (runtimeEnv = defaultEnv) => ({
@@ -17,7 +19,9 @@ export function createMonopolyServer(options = {}) {
   const runtimeEnv = options.env || defaultEnv;
   const isAllowedOrigin = options.isAllowedOrigin || defaultIsAllowedOrigin;
   const logger = options.logger || console;
+  const database = options.database || openDatabase({ databasePath: runtimeEnv.databasePath });
 
+  const migrationResult = runMigrations(database, { logger });
   const app = express();
 
   const corsOptions = {
@@ -67,5 +71,5 @@ export function createMonopolyServer(options = {}) {
   app.get('/api/health', (_request, response) => response.json(healthPayload()));
   app.get('/api/status', (_request, response) => response.json(statusPayload()));
 
-  return { app, httpServer, io, env: runtimeEnv };
+  return { app, httpServer, io, env: runtimeEnv, database, migrationResult };
 }

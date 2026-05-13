@@ -9,11 +9,15 @@ lerna-debug.log*
 
 node_modules
 node_modules/
+docs
 dist-ssr
 dist
 dist/
 coverage/
-docs
+data/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
 *.local
 .env
 .env.*
