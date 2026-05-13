@@ -111,7 +111,7 @@ export default function CardRevealModal({ card, isOpen, onClose, originRect, boa
                                 <div className="text-2xl font-black leading-9 text-[#5a3d2b]">{card.text}</div>
               </div>
               <div className="mt-4 flex items-center justify-between gap-3 text-xs font-bold text-[#7a5a42]">
-                <div>{`تا ${remainingSeconds} ثانیه دیگر بسته می‌شود و اثر کارت اجرا می‌شود.`}</div>
+                <div>{`تا ${remainingSeconds} ثانیه دیگر بسته می‌شود`}</div>
                 <div className="h-2 w-24 overflow-hidden rounded-full bg-[#dfcfb6]"><div className="h-full rounded-full bg-[#9b7b59] transition-[width] duration-150" style={{ width: `${autoCloseProgress}%` }} /></div>
               </div>
             </div>

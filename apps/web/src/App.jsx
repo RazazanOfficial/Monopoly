@@ -20,6 +20,7 @@ import { AUDIO_SETTINGS_KEY, DEFAULT_AUDIO_SETTINGS, STORAGE_KEY, drawerLabels }
 import { applyRoll, buildOnTile, buyPendingProperty, canBuildOnTile, canStartTrade, createInitialGameState, declineAuctionInvitation, endTurn, executeTrade, finalizeAuction, getPlayerAssets, hydrateSavedState, joinAuctionInvitation, payJailBail, resetGame, resolveAuctionInvitation, resolvePendingCard, skipPendingProperty, startPendingPropertyAuction, submitAuctionBid, withdrawFromAuction } from './game/engine.js';
 import { GAME_TIMERS_MS } from './game/rules.js';
 import { useGameAudio } from './hooks/useGameAudio.js';
+import { useSocketConnection } from './hooks/useSocketConnection.js';
 import { extractDisplayPositions } from './utils/gameUi.js';
 
 const getInitialState = () => {
@@ -77,6 +78,7 @@ export default function App() {
   const [tradeOpen, setTradeOpen] = useState(false);
   const [auctionNow, setAuctionNow] = useState(() => Date.now());
   const [turnActionDeadline, setTurnActionDeadline] = useState(null);
+  const socketStatus = useSocketConnection();
 
   const boardRef = useRef(null);
   const chanceDeckRef = useRef(null);
@@ -725,7 +727,7 @@ export default function App() {
       </DrawerPanel>
 
       <DrawerPanel title={drawerLabels.settings} open={openDrawer === 'settings'} onClose={() => setOpenDrawer(null)} position="right">
-        <SettingsPanel audioSettings={audioSettings} onAudioSettingsChange={updateAudioSettings} onResetAudioSettings={resetAudioSettings} />
+        <SettingsPanel audioSettings={audioSettings} onAudioSettingsChange={updateAudioSettings} onResetAudioSettings={resetAudioSettings} socketStatus={socketStatus} />
       </DrawerPanel>
 
       <TradeModal isOpen={tradeOpen} activePlayer={activePlayer} players={gameState.players} getAssetsForPlayer={getAssetsForPlayer} onClose={() => setTradeOpen(false)} onConfirm={handleTradeConfirm} />
