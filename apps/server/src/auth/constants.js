@@ -1,3 +1,13 @@
+export const USER_ROLES = Object.freeze({
+  USER: 'user',
+  DEVELOPER: 'developer',
+  ADMIN: 'admin',
+  OWNER: 'owner',
+});
+
+export const DEFAULT_USER_ROLE = USER_ROLES.USER;
+export const USER_ROLE_VALUES = Object.freeze(Object.values(USER_ROLES));
+
 export const OTP_PURPOSES = Object.freeze({
   REGISTER: 'register',
   PASSWORD_RESET: 'password_reset',

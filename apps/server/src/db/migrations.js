@@ -73,6 +73,18 @@ export const migrations = [
       CREATE INDEX IF NOT EXISTS idx_otp_requests_consumed_at ON otp_requests(consumed_at);
     `,
   },
+
+  {
+    id: 3,
+    name: 'add_user_role',
+    up: `
+      ALTER TABLE users
+        ADD COLUMN role TEXT NOT NULL DEFAULT 'user'
+        CHECK (role IN ('user', 'developer', 'admin', 'owner'));
+
+      CREATE INDEX IF NOT EXISTS idx_users_role ON users(role);
+    `,
+  },
 ];
 
 export function ensureMigrationTable(database) {

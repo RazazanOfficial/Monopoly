@@ -27,6 +27,7 @@ describe('SQLite foundation', () => {
     const appliedMigrationIds = getAppliedMigrationIds(database);
     assert.equal(appliedMigrationIds.has(1), true);
     assert.equal(appliedMigrationIds.has(2), true);
+    assert.equal(appliedMigrationIds.has(3), true);
   });
 
   it('creates auth-related tables', () => {
@@ -49,6 +50,7 @@ describe('SQLite foundation', () => {
     assert.equal(columnNames.includes('phone_verified_at'), true);
     assert.equal(columnNames.includes('username'), true);
     assert.equal(columnNames.includes('password_hash'), true);
+    assert.equal(columnNames.includes('role'), true);
     assert.equal(columnNames.includes('display_name'), false);
     assert.equal(columnNames.includes('email'), false);
   });
@@ -61,6 +63,9 @@ describe('SQLite foundation', () => {
 
     insertUser.run('user-1', '09121111111', 'PlayerOne', 'hash-1', new Date().toISOString());
 
+    const createdUser = database.prepare('SELECT role FROM users WHERE id = ?').get('user-1');
+    assert.equal(createdUser.role, 'user');
+
     assert.throws(() => {
       insertUser.run('user-2', '09121111111', 'PlayerTwo', 'hash-2', new Date().toISOString());
     }, /UNIQUE constraint failed: users.phone_number/);
@@ -68,6 +73,17 @@ describe('SQLite foundation', () => {
     assert.throws(() => {
       insertUser.run('user-3', '09122222222', 'PlayerOne', 'hash-3', new Date().toISOString());
     }, /UNIQUE constraint failed: users.username/);
+  });
+
+  it('restricts user roles to server-owned values', () => {
+    assert.throws(() => {
+      database
+        .prepare(
+          `INSERT INTO users (id, phone_number, username, password_hash, phone_verified_at, role)
+           VALUES (?, ?, ?, ?, ?, ?)`,
+        )
+        .run('user-role-test', '09129999999', 'RoleTester', 'hash-role', new Date().toISOString(), 'superuser');
+    }, /CHECK constraint failed/);
   });
 
   it('creates pending registrations with unique phone and username', () => {

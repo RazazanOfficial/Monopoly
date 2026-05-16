@@ -5,6 +5,8 @@ import { Server } from 'socket.io';
 import { env as defaultEnv, isAllowedOrigin as defaultIsAllowedOrigin } from './config/env.js';
 import { openDatabase } from './db/connection.js';
 import { runMigrations } from './db/migrations.js';
+import { createAuthRouter } from './routes/authRoutes.js';
+import { createSmsProvider } from './services/sms/index.js';
 import { registerSocketHandlers } from './socket/registerSocketHandlers.js';
 
 const buildHealthPayload = (runtimeEnv = defaultEnv) => ({
@@ -20,6 +22,7 @@ export function createMonopolyServer(options = {}) {
   const isAllowedOrigin = options.isAllowedOrigin || defaultIsAllowedOrigin;
   const logger = options.logger || console;
   const database = options.database || openDatabase({ databasePath: runtimeEnv.databasePath });
+  const smsProvider = options.smsProvider || createSmsProvider({ logger, env: runtimeEnv });
 
   const migrationResult = runMigrations(database, { logger });
   const app = express();
@@ -70,6 +73,7 @@ export function createMonopolyServer(options = {}) {
 
   app.get('/api/health', (_request, response) => response.json(healthPayload()));
   app.get('/api/status', (_request, response) => response.json(statusPayload()));
+  app.use('/api/auth', createAuthRouter({ database, env: runtimeEnv, smsProvider, logger }));
 
   return { app, httpServer, io, env: runtimeEnv, database, migrationResult };
 }
