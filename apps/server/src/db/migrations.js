@@ -34,6 +34,45 @@ export const migrations = [
       CREATE INDEX IF NOT EXISTS idx_sessions_revoked_at ON sessions(revoked_at);
     `,
   },
+  {
+    id: 2,
+    name: 'add_phone_otp_auth_foundation',
+    up: `
+      ALTER TABLE users RENAME COLUMN display_name TO username;
+
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_users_username ON users(username);
+
+      CREATE TABLE IF NOT EXISTS pending_registrations (
+        id TEXT PRIMARY KEY,
+        username TEXT NOT NULL UNIQUE,
+        phone_number TEXT NOT NULL UNIQUE,
+        password_hash TEXT NOT NULL,
+        expires_at TEXT NOT NULL,
+        created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+        updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+      );
+
+      CREATE TABLE IF NOT EXISTS otp_requests (
+        id TEXT PRIMARY KEY,
+        phone_number TEXT NOT NULL,
+        purpose TEXT NOT NULL CHECK (purpose IN ('register', 'password_reset')),
+        code_hash TEXT NOT NULL,
+        expires_at TEXT NOT NULL,
+        last_sent_at TEXT NOT NULL,
+        consumed_at TEXT,
+        attempt_count INTEGER NOT NULL DEFAULT 0 CHECK (attempt_count >= 0),
+        created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+        updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_pending_registrations_phone_number ON pending_registrations(phone_number);
+      CREATE INDEX IF NOT EXISTS idx_pending_registrations_username ON pending_registrations(username);
+      CREATE INDEX IF NOT EXISTS idx_pending_registrations_expires_at ON pending_registrations(expires_at);
+      CREATE INDEX IF NOT EXISTS idx_otp_requests_phone_purpose ON otp_requests(phone_number, purpose);
+      CREATE INDEX IF NOT EXISTS idx_otp_requests_expires_at ON otp_requests(expires_at);
+      CREATE INDEX IF NOT EXISTS idx_otp_requests_consumed_at ON otp_requests(consumed_at);
+    `,
+  },
 ];
 
 export function ensureMigrationTable(database) {
