@@ -7,6 +7,7 @@ import { openDatabase } from './db/connection.js';
 import { runMigrations } from './db/migrations.js';
 import { createAuthRouter } from './routes/authRoutes.js';
 import { createSmsProvider } from './services/sms/index.js';
+import { createSocketAuthMiddleware } from './socket/authenticateSocket.js';
 import { registerSocketHandlers } from './socket/registerSocketHandlers.js';
 
 const buildHealthPayload = (runtimeEnv = defaultEnv) => ({
@@ -56,10 +57,11 @@ export function createMonopolyServer(options = {}) {
     },
     connectionStateRecovery: {
       maxDisconnectionDuration: 120_000,
-      skipMiddlewares: true,
+      skipMiddlewares: false,
     },
   });
 
+  io.use(createSocketAuthMiddleware({ database, env: runtimeEnv, logger }));
   registerSocketHandlers(io, { logger });
 
   const healthPayload = () => buildHealthPayload(runtimeEnv);
